@@ -1,0 +1,5 @@
+# Downloaded packages — recreate anytime with `npm install`
+node_modules/
+
+# Mac system files
+.DS_Store
