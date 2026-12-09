@@ -7,6 +7,9 @@ import { isValidRun, isValidGroup } from './sets.js';
 function tile(color, number) {
   return { id: 0, color: color, number: number };
 }
+function joker() {
+  return { id: 104, joker: true };
+}
 
 describe('isValidRun', () => {
   test('accepts three consecutive tiles of the same color', () => {
@@ -73,6 +76,99 @@ describe('isValidGroup', () => {
       tile('orange', 7),
       tile('black', 7),
       tile('red', 7),
+    ];
+    expect(isValidGroup(group)).toBe(false);
+  });
+});
+
+describe('isValidRun with jokers', () => {
+  test('accepts a run with a joker in the middle', () => {
+    const run = [tile('red', 6), joker(), tile('red', 8)];
+    expect(isValidRun(run)).toBe(true);
+  });
+  test('accepts a run with a joker at the start', () => {
+    const run = [joker(), tile('red', 7), tile('red', 8)];
+    expect(isValidRun(run)).toBe(true);
+  });
+  test('accepts a run with two separate gaps filled by jokers', () => {
+    const run = [
+      tile('red', 3),
+      joker(),
+      tile('red', 5),
+      joker(),
+      tile('red', 7),
+    ];
+    expect(isValidRun(run)).toBe(true);
+  });
+  test('accepts a run with a joker at the end', () => {
+    const run = [tile('red', 6), tile('red', 7), joker()];
+    expect(isValidRun(run)).toBe(true);
+  });
+  test('accepts with two jokers fill a 2-tile gap', () => {
+    const run = [tile('red', 6), joker(), joker(), tile('red', 9)];
+    expect(isValidRun(run)).toBe(true);
+  });
+  test('accepts a run with mostly jokers', () => {
+    const run = [joker(), joker(), tile('red', 5)];
+    expect(isValidRun(run)).toBe(true);
+  });
+  test('rejects the bigger gaps in a run', () => {
+    const run = [tile('red', 6), joker(), joker(), tile('red', 10)];
+    expect(isValidRun(run)).toBe(false);
+  });
+  test('rejects a run with more missing spots than jokers', () => {
+    const run = [tile('red', 6), joker(), tile('red', 9)];
+    expect(isValidRun(run)).toBe(false);
+  });
+  test('accepts a joker below 12-13 when nothing fits above', () => {
+    const run = [tile('red', 12), tile('red', 13), joker()];
+    expect(isValidRun(run)).toBe(true);
+  });
+  test('rejects a run with a joker and number with wrong color', () => {
+    const run = [tile('red', 6), joker(), tile('blue', 8)];
+    expect(isValidRun(run)).toBe(false);
+  });
+  // Guards against forgetting the duplicate check: the gap formula alone
+  // gives missing = -1 here, which would wrongly look valid.
+  test('rejects a run with duplicate real numbers even with a joker', () => {
+    const run = [tile('red', 6), tile('red', 6), joker()];
+    expect(isValidRun(run)).toBe(false);
+  });
+  test('rejects a run shorter than 3 tiles even with a joker', () => {
+    const run = [tile('red', 6), joker()];
+    expect(isValidRun(run)).toBe(false);
+  });
+  test('rejects a run with all 13 numbers and a joker', () => {
+    const run = [];
+    for (let n = 1; n <= 13; n++) {
+      run.push(tile('red', n));
+    }
+    run.push(joker());
+    expect(isValidRun(run)).toBe(false);
+  });
+});
+
+describe('isValidGroup with jokers', () => {
+  test('accepts mostly jokers in a group', () => {
+    const group = [joker(), joker(), tile('red', 5)];
+    expect(isValidGroup(group)).toBe(true);
+  });
+  test('rejects a group with a joker and same number and color', () => {
+    const group = [tile('red', 6), joker(), tile('red', 6)];
+    expect(isValidGroup(group)).toBe(false);
+  });
+  test('rejects a short group even with jokers', () => {
+    const group = [tile('red', 6), joker()];
+    expect(isValidGroup(group)).toBe(false);
+  });
+  // All 4 colors are taken, so there's no color left for the joker.
+  test('rejects a 5-tile group even with a joker', () => {
+    const group = [
+      tile('red', 7),
+      tile('blue', 7),
+      tile('black', 7),
+      tile('orange', 7),
+      joker(),
     ];
     expect(isValidGroup(group)).toBe(false);
   });
