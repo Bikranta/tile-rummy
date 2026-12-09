@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { isValidRun } from './sets.js';
+import { isValidRun, isValidGroup } from './sets.js';
 
 // Helper: makes a tile quickly, so tests are easy to read.
 // tile('red', 6) → { id: 0, color: 'red', number: 6 }
@@ -37,5 +37,43 @@ describe('isValidRun', () => {
       tile('red', 8),
     ];
     expect(isValidRun(run)).toBe(false);
+  });
+});
+
+describe('isValidGroup', () => {
+  test('accepts three tiles of the same number and different colors', () => {
+    const group = [tile('red', 7), tile('blue', 7), tile('orange', 7)];
+    expect(isValidGroup(group)).toBe(true);
+  });
+  test('rejects groups shorter than 3 tiles', () => {
+    const group = [tile('red', 7), tile('blue', 7)];
+    expect(isValidGroup(group)).toBe(false);
+  });
+  test('rejects groups with different numbers', () => {
+    const group = [tile('red', 7), tile('blue', 7), tile('orange', 8)];
+    expect(isValidGroup(group)).toBe(false);
+  });
+  test('rejects groups with duplicate colors', () => {
+    const group = [tile('red', 7), tile('red', 7), tile('orange', 7)];
+    expect(isValidGroup(group)).toBe(false);
+  });
+  test('accepts a valid group with 4 tiles', () => {
+    const group = [
+      tile('red', 7),
+      tile('blue', 7),
+      tile('orange', 7),
+      tile('black', 7),
+    ];
+    expect(isValidGroup(group)).toBe(true);
+  });
+  test('rejects a group with 5 tiles', () => {
+    const group = [
+      tile('red', 7),
+      tile('blue', 7),
+      tile('orange', 7),
+      tile('black', 7),
+      tile('red', 7),
+    ];
+    expect(isValidGroup(group)).toBe(false);
   });
 });

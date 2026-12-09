@@ -32,3 +32,27 @@ export function isValidRun(tiles) {
 
   return true;
 }
+
+// Is this array of tiles a valid group?
+// Rules (no jokers yet):
+//   - at least MIN_SET_SIZE tiles
+//   - all the same number
+//   - all different colors (no duplicates)
+//   - the order the tiles are given in does not matter
+export function isValidGroup(tiles) {
+  if (tiles.length < MIN_SET_SIZE) {
+    return false;
+  }
+  const number = tiles[0].number;
+  const colors = new Set();
+  for (const tile of tiles) {
+    if (tile.number !== number) {
+      return false;
+    }
+    if (colors.has(tile.color)) {
+      return false;
+    }
+    colors.add(tile.color);
+  }
+  return true;
+}
