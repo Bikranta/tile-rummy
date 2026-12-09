@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { isValidRun, isValidGroup, isValidSet } from './sets.js';
+import { isValidRun, isValidGroup, isValidSet, isValidBoard } from './sets.js';
 
 // Helper: makes a tile quickly, so tests are easy to read.
 // tile('red', 6) → { id: 0, color: 'red', number: 6 }
@@ -194,5 +194,40 @@ describe('isValidSet', () => {
   test('accepts a group with jokers', () => {
     const group = [tile('red', 7), tile('blue', 7), joker()];
     expect(isValidSet(group)).toBe(true);
+  });
+});
+describe('isValidBoard', () => {
+  const board = [
+    [tile('red', 6), tile('red', 7), tile('red', 8)],
+    [tile('red', 7), tile('blue', 7), tile('orange', 7)],
+  ];
+
+  test('accepts empty board', () => {
+    expect(isValidBoard([])).toBe(true);
+  });
+  test('accepts a valid board with a valid run', () => {
+    const board = [[tile('red', 6), tile('red', 7), tile('red', 8)]];
+    expect(isValidBoard(board)).toBe(true);
+  });
+  test('accepts a valid board with a valid run and a valid group', () => {
+    const board = [
+      [tile('red', 6), tile('red', 7), tile('red', 8)],
+      [tile('red', 7), tile('blue', 7), tile('orange', 7)],
+    ];
+    expect(isValidBoard(board)).toBe(true);
+  });
+  test('rejects a board with an valid run and invalid set', () => {
+    const board = [
+      [tile('red', 6), tile('red', 7), tile('red', 8)],
+      [tile('red', 7), tile('blue', 7), tile('blue', 7)],
+    ];
+    expect(isValidBoard(board)).toBe(false);
+  });
+  test('rejects a board with a valid group and two tile set', () => {
+    const board = [
+      [tile('red', 6), tile('blue', 6), tile('orange', 6)],
+      [tile('red', 7), tile('blue', 7)],
+    ];
+    expect(isValidBoard(board)).toBe(false);
   });
 });

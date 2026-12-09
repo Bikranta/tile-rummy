@@ -98,3 +98,7 @@ export function isValidGroup(tiles) {
 export function isValidSet(tiles) {
   return isValidRun(tiles) || isValidGroup(tiles);
 }
+
+export function isValidBoard(board) {
+  return board.every((set) => isValidSet(set));
+}
