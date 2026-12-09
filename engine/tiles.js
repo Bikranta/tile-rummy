@@ -22,6 +22,6 @@ export function createTileBag() {
   tiles.push({ id: nextId, joker: true });
   nextId++;
   tiles.push({ id: nextId, joker: true });
-  nextId++;  
+  nextId++;
   return tiles;
 }

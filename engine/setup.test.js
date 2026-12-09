@@ -36,7 +36,12 @@ describe('shuffle', () => {
 
   test('gives a predictable result with a fake random function', () => {
     const alwaysZero = () => 0;
-    expect(shuffle(['a', 'b', 'c', 'd'], alwaysZero)).toEqual(['b', 'c', 'd', 'a']);
+    expect(shuffle(['a', 'b', 'c', 'd'], alwaysZero)).toEqual([
+      'b',
+      'c',
+      'd',
+      'a',
+    ]);
   });
 });
 

@@ -4,13 +4,16 @@
   "private": true,
   "description": "A rummy-style tile game you can play on your phone with friends or against AI players",
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "keywords": [],
   "author": "Bikranta",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "prettier": "3.10.2",
     "vitest": "^5.1.2"
   }
 }

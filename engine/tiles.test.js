@@ -21,7 +21,7 @@ describe('createTileBag', () => {
     for (const color of COLORS) {
       for (let number = 1; number <= 13; number++) {
         const matches = bag.filter(
-          (tile) => tile.color === color && tile.number === number
+          (tile) => tile.color === color && tile.number === number,
         );
         expect(matches.length).toBe(2);
       }
