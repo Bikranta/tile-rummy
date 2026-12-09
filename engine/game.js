@@ -12,6 +12,7 @@
 
 import { createTileBag } from './tiles.js';
 import { shuffle, deal } from './setup.js';
+import { isValidBoard } from './sets.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
@@ -75,5 +76,85 @@ export function drawTile(game) {
     players: players,
     pool: pool,
     currentPlayer: nextPlayer(game),
+  };
+}
+
+// The ids of every tile in a list of sets, e.g. [[r1, r2], [r3]] → [101, 102, 103].
+function idsOnBoard(board) {
+  return board.flat().map((tile) => tile.id);
+}
+
+// The current player ends their turn with the table looking like `newBoard`.
+// Returns either:
+//   { ok: true, game }      — a NEW game with the play applied
+//   { ok: false, reason }   — the play breaks a rule; reason explains which
+// The original game is never changed.
+export function playTurn(game, newBoard) {
+  const player = game.players[game.currentPlayer];
+
+  const oldIds = new Set(idsOnBoard(game.board));
+  const rackIds = new Set(player.rack.map((tile) => tile.id));
+  const newIdList = idsOnBoard(newBoard);
+  const newIds = new Set(newIdList);
+
+  // Rule 2a: no tile may appear twice. (A Set drops duplicates, so if the
+  // Set is smaller than the list, something was repeated.)
+  if (newIds.size !== newIdList.length) {
+    return { ok: false, reason: 'A tile appears more than once.' };
+  }
+
+  // Rule 2b: every tile came from the old board or your rack.
+  for (const id of newIds) {
+    if (!oldIds.has(id) && !rackIds.has(id)) {
+      return {
+        ok: false,
+        reason: 'You can only play tiles from your own rack.',
+      };
+    }
+  }
+
+  // Rule 3: every tile that was on the table is still on the table.
+  for (const id of oldIds) {
+    if (!newIds.has(id)) {
+      return {
+        ok: false,
+        reason: 'Tiles on the table must stay on the table.',
+      };
+    }
+  }
+
+  // Rule 4: at least one tile came from your rack.
+  const playedIds = newIdList.filter((id) => !oldIds.has(id));
+  if (playedIds.length === 0) {
+    return {
+      ok: false,
+      reason: 'Play at least one tile from your rack, or draw a tile.',
+    };
+  }
+
+  // Rule 1: every set is a valid run or group.
+  if (!isValidBoard(newBoard)) {
+    return {
+      ok: false,
+      reason: 'Every set on the table must be a valid run or group.',
+    };
+  }
+
+  // All rules passed — build the new game.
+  const rack = player.rack.filter((tile) => !playedIds.includes(tile.id));
+  const players = game.players.map((p, i) =>
+    i === game.currentPlayer ? { ...p, rack: rack, hasMelded: true } : p,
+  );
+  const won = rack.length === 0;
+
+  return {
+    ok: true,
+    game: {
+      ...game,
+      players: players,
+      board: newBoard,
+      currentPlayer: won ? game.currentPlayer : nextPlayer(game),
+      winner: won ? game.currentPlayer : null,
+    },
   };
 }

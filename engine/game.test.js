@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
-import { createGame, drawTile } from './game.js';
+import { createGame, drawTile, playTurn } from './game.js';
 import { TILES_PER_RACK } from './setup.js';
+import { tile } from './testHelpers.js';
 
 const twoPlayers = [
   { name: 'You', type: 'human' },
@@ -113,5 +114,140 @@ describe('drawTile', () => {
     const next = drawTile(game);
     expect(next.players[0].rack.length).toBe(TILES_PER_RACK);
     expect(next.currentPlayer).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// playTurn
+//
+// These tests use a small hand-built game so we know exactly where every tile
+// is. Each tile gets its own id, because that's how the engine tells tiles apart.
+
+const r1 = tile('red', 1, 101); // already on the table
+const r2 = tile('red', 2, 102); // already on the table
+const r3 = tile('red', 3, 103); // already on the table
+const r4 = tile('red', 4, 4); // in your rack
+const r7 = tile('red', 7, 7); // in your rack
+const r8 = tile('red', 8, 8); // in your rack
+const r9 = tile('red', 9, 9); // in your rack
+const r10 = tile('red', 10, 210); // in the OTHER player's rack
+
+// A 2-player game where it's your turn (player 0).
+function handBuiltGame({ rack, board, hasMelded = true }) {
+  return {
+    players: [
+      { name: 'You', type: 'human', rack: rack, hasMelded: hasMelded },
+      { name: 'Bot 1', type: 'ai', rack: [r10], hasMelded: true },
+    ],
+    board: board,
+    pool: [],
+    currentPlayer: 0,
+    winner: null,
+  };
+}
+
+describe('playTurn: legal plays', () => {
+  test('accepts putting down a new set from your rack', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const result = playTurn(game, [
+      [r1, r2, r3],
+      [r7, r8, r9],
+    ]);
+    expect(result.ok).toBe(true);
+    expect(result.game.board).toEqual([
+      [r1, r2, r3],
+      [r7, r8, r9],
+    ]);
+    expect(result.game.players[0].rack).toEqual([r4]);
+    expect(result.game.currentPlayer).toBe(1);
+  });
+
+  test('accepts adding a tile from your rack to a set on the table', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const result = playTurn(game, [[r1, r2, r3, r4]]);
+    expect(result.ok).toBe(true);
+    expect(result.game.players[0].rack).toEqual([r7, r8, r9]);
+  });
+
+  test('declares you the winner when your rack is empty', () => {
+    const game = handBuiltGame({ rack: [r4], board: [[r1, r2, r3]] });
+    const result = playTurn(game, [[r1, r2, r3, r4]]);
+    expect(result.ok).toBe(true);
+    expect(result.game.winner).toBe(0);
+  });
+
+  test('never changes the original game (immutability)', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const before = structuredClone(game);
+    playTurn(game, [[r1, r2, r3, r4]]);
+    expect(game).toEqual(before);
+  });
+});
+
+// Each of these breaks exactly ONE rule, so a failure points at that rule.
+describe('playTurn: illegal plays', () => {
+  test('rejects an invalid set (rule 1)', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const result = playTurn(game, [
+      [r1, r2, r3],
+      [r4, r7, r8], // not a run: 4, 7, 8
+    ]);
+    expect(result.ok).toBe(false);
+    expect(typeof result.reason).toBe('string'); // the screen needs a message
+  });
+
+  test("rejects using a tile from another player's rack (rule 2)", () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const result = playTurn(game, [
+      [r1, r2, r3],
+      [r8, r9, r10], // valid run, but r10 isn't yours
+    ]);
+    expect(result.ok).toBe(false);
+  });
+
+  test('rejects using the same tile twice (rule 2)', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const result = playTurn(game, [
+      [r1, r2, r3],
+      [r7, r8, r9],
+      [r7, r8, r9], // both sets valid, but the same three tiles twice
+    ]);
+    expect(result.ok).toBe(false);
+  });
+
+  test('rejects taking a tile off the table (rule 3)', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const result = playTurn(game, [[r2, r3, r4]]); // valid run, but r1 vanished
+    expect(result.ok).toBe(false);
+  });
+
+  test('rejects a "play" that uses no tiles from your rack (rule 4)', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7, r8, r9],
+      board: [[r1, r2, r3]],
+    });
+    const result = playTurn(game, [[r1, r2, r3]]); // table unchanged
+    expect(result.ok).toBe(false);
   });
 });
