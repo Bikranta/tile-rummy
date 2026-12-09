@@ -46,3 +46,34 @@ export function createGame(playerSetups, random = Math.random) {
     winner: null,
   };
 }
+
+// Whose turn is after the current player? Wraps around after the last player.
+function nextPlayer(game) {
+  return (game.currentPlayer + 1) % game.players.length;
+}
+
+// The current player draws the top tile of the pool, then the turn passes.
+// If the pool is empty, the turn just passes.
+// Returns a NEW game; the original is never changed.
+export function drawTile(game) {
+  if (game.pool.length === 0) {
+    return { ...game, currentPlayer: nextPlayer(game) };
+  }
+
+  const tile = game.pool[0];
+  const pool = game.pool.slice(1);
+
+  const players = game.players.map((player, i) => {
+    if (i !== game.currentPlayer) {
+      return player; // unchanged players are reused as-is (structural sharing)
+    }
+    return { ...player, rack: [...player.rack, tile] };
+  });
+
+  return {
+    ...game,
+    players: players,
+    pool: pool,
+    currentPlayer: nextPlayer(game),
+  };
+}

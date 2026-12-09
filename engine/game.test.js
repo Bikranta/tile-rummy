@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { createGame } from './game.js';
+import { createGame, drawTile } from './game.js';
 import { TILES_PER_RACK } from './setup.js';
 
 const twoPlayers = [
@@ -64,5 +64,54 @@ describe('createGame', () => {
     expect(() =>
       createGame([...fourPlayers, { name: 'Extra', type: 'ai' }]),
     ).toThrow();
+  });
+});
+
+describe('drawTile', () => {
+  test("adds the pool's top tile to the current player's rack", () => {
+    const game = createGame(twoPlayers);
+    const next = drawTile(game);
+    const rack = next.players[0].rack;
+    expect(rack.length).toBe(TILES_PER_RACK + 1);
+    expect(rack[rack.length - 1]).toEqual(game.pool[0]);
+  });
+
+  test('removes that tile from the pool', () => {
+    const game = createGame(twoPlayers);
+    const next = drawTile(game);
+    expect(next.pool).toEqual(game.pool.slice(1));
+  });
+
+  test('passes the turn to the next player', () => {
+    const game = createGame(twoPlayers);
+    expect(drawTile(game).currentPlayer).toBe(1);
+  });
+
+  test('wraps around to player 0 after the last player', () => {
+    // { ...game, currentPlayer: 1 } is a copy of game with one field changed
+    const game = { ...createGame(twoPlayers), currentPlayer: 1 };
+    expect(drawTile(game).currentPlayer).toBe(0);
+  });
+
+  test("does not change other players' racks", () => {
+    const game = createGame(fourPlayers);
+    const next = drawTile(game);
+    expect(next.players[1].rack).toEqual(game.players[1].rack);
+    expect(next.players[2].rack).toEqual(game.players[2].rack);
+    expect(next.players[3].rack).toEqual(game.players[3].rack);
+  });
+
+  test('never changes the original game (immutability)', () => {
+    const game = createGame(twoPlayers);
+    const before = structuredClone(game); // a full, independent copy to compare with
+    drawTile(game);
+    expect(game).toEqual(before);
+  });
+
+  test('just passes the turn when the pool is empty', () => {
+    const game = { ...createGame(twoPlayers), pool: [] };
+    const next = drawTile(game);
+    expect(next.players[0].rack.length).toBe(TILES_PER_RACK);
+    expect(next.currentPlayer).toBe(1);
   });
 });
