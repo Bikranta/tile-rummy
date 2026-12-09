@@ -1,4 +1,4 @@
-# Rummy Cube (working title)
+# Tile Rummy (working title)
 
 A rummy-style tile game you can play in your phone's browser — with friends online or against AI players.
 
