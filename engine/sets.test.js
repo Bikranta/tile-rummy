@@ -1,15 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { isValidRun, isValidGroup, isValidSet, isValidBoard } from './sets.js';
-
-// Helper: makes a tile quickly, so tests are easy to read.
-// tile('red', 6) → { id: 0, color: 'red', number: 6 }
-// (The id doesn't matter for these rules, so every tile just gets 0.)
-function tile(color, number) {
-  return { id: 0, color: color, number: number };
-}
-function joker() {
-  return { id: 104, joker: true };
-}
+import { tile, joker } from './testHelpers.js';
 
 describe('isValidRun', () => {
   test('accepts three consecutive tiles of the same color', () => {
