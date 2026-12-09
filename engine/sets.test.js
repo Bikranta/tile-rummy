@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { isValidRun, isValidGroup } from './sets.js';
+import { isValidRun, isValidGroup, isValidSet } from './sets.js';
 
 // Helper: makes a tile quickly, so tests are easy to read.
 // tile('red', 6) → { id: 0, color: 'red', number: 6 }
@@ -171,5 +171,28 @@ describe('isValidGroup with jokers', () => {
       joker(),
     ];
     expect(isValidGroup(group)).toBe(false);
+  });
+});
+
+describe('isValidSet', () => {
+  test('accepts a run', () => {
+    const run = [tile('red', 6), tile('red', 7), tile('red', 8)];
+    expect(isValidSet(run)).toBe(true);
+  });
+  test('accepts a group', () => {
+    const group = [tile('red', 7), tile('blue', 7), tile('orange', 7)];
+    expect(isValidSet(group)).toBe(true);
+  });
+  test('rejects a non-set', () => {
+    const notASet = [tile('red', 6), tile('blue', 7), tile('black', 8)];
+    expect(isValidSet(notASet)).toBe(false);
+  });
+  test('accepts a run with jokers', () => {
+    const run = [tile('red', 7), tile('red', 8), joker()];
+    expect(isValidSet(run)).toBe(true);
+  });
+  test('accepts a group with jokers', () => {
+    const group = [tile('red', 7), tile('blue', 7), joker()];
+    expect(isValidSet(group)).toBe(true);
   });
 });

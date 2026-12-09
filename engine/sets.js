@@ -93,3 +93,8 @@ export function isValidGroup(tiles) {
 
   return true;
 }
+
+// A valid set is either a run or a group (jokers allowed in both).
+export function isValidSet(tiles) {
+  return isValidRun(tiles) || isValidGroup(tiles);
+}
