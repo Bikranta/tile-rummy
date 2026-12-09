@@ -99,6 +99,7 @@ export function isValidSet(tiles) {
   return isValidRun(tiles) || isValidGroup(tiles);
 }
 
+// Is every set on the board valid? (An empty board is valid.)
 export function isValidBoard(board) {
   return board.every((set) => isValidSet(set));
 }

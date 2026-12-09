@@ -197,11 +197,6 @@ describe('isValidSet', () => {
   });
 });
 describe('isValidBoard', () => {
-  const board = [
-    [tile('red', 6), tile('red', 7), tile('red', 8)],
-    [tile('red', 7), tile('blue', 7), tile('orange', 7)],
-  ];
-
   test('accepts empty board', () => {
     expect(isValidBoard([])).toBe(true);
   });
