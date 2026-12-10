@@ -1,5 +1,10 @@
 import { describe, test, expect } from 'vitest';
-import { setPoints, meetsInitialMeld } from './points.js';
+import {
+  setPoints,
+  meetsInitialMeld,
+  rackPenalty,
+  finalScores,
+} from './points.js';
 import { tile, joker } from './testHelpers.js';
 
 // Expected values worked out by hand using the "highest value" rule for jokers.
@@ -76,5 +81,62 @@ describe('meetsInitialMeld', () => {
 
   test('rejects playing nothing', () => {
     expect(meetsInitialMeld([])).toBe(false);
+  });
+});
+
+describe('rackPenalty', () => {
+  test('adds up the numbers of the tiles left in a rack', () => {
+    expect(rackPenalty([tile('red', 5), tile('blue', 9)])).toBe(14);
+  });
+
+  test('charges 30 for a joker', () => {
+    expect(rackPenalty([tile('red', 12), joker()])).toBe(42);
+  });
+
+  test('is 0 for an empty rack', () => {
+    expect(rackPenalty([])).toBe(0);
+  });
+});
+
+describe('finalScores', () => {
+  // A finished 3-player game: player 0 went out.
+  const finishedGame = {
+    players: [
+      { name: 'You', rack: [] },
+      { name: 'Bot 1', rack: [tile('red', 5), tile('blue', 9)] }, // 14
+      { name: 'Bot 2', rack: [tile('red', 12), joker()] }, // 42
+    ],
+    winner: 0,
+  };
+
+  test('gives each loser minus their rack penalty', () => {
+    const scores = finalScores(finishedGame);
+    expect(scores[1]).toBe(-14);
+    expect(scores[2]).toBe(-42);
+  });
+
+  test("gives the winner the total of everyone else's penalties", () => {
+    expect(finalScores(finishedGame)[0]).toBe(56);
+  });
+
+  test('works when the winner is not player 0', () => {
+    const game = {
+      players: [
+        { name: 'You', rack: [tile('blue', 3)] }, // 3
+        { name: 'Bot 1', rack: [] },
+        { name: 'Bot 2', rack: [tile('red', 12), joker()] }, // 42
+      ],
+      winner: 1,
+    };
+    expect(finalScores(game)).toEqual([-3, 45, -42]);
+  });
+
+  test('scores always add up to zero', () => {
+    const total = finalScores(finishedGame).reduce((sum, s) => sum + s, 0);
+    expect(total).toBe(0);
+  });
+
+  test('refuses to score a game that is not over', () => {
+    expect(() => finalScores({ ...finishedGame, winner: null })).toThrow();
   });
 });

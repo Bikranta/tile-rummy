@@ -52,3 +52,41 @@ export function meetsInitialMeld(sets) {
 
   return total >= INITIAL_MELD_POINTS;
 }
+
+// ---------------------------------------------------------------------------
+// End-of-game scoring
+
+export const JOKER_PENALTY = 30;
+
+// What the tiles left in a rack cost at the end of the game.
+// Each tile costs its number; a joker costs JOKER_PENALTY.
+export function rackPenalty(rack) {
+  let total = 0;
+  for (const tile of rack) {
+    total += tile.joker ? JOKER_PENALTY : tile.number;
+  }
+  return total;
+}
+
+// Final scores for a finished game, one per player, in seat order.
+// Losers score minus their rack penalty; the winner scores the total
+// of everyone else's penalties, so all the scores add up to zero.
+export function finalScores(game) {
+  if (game.winner === null) {
+    throw new Error('Cannot score a game that is not over yet');
+  }
+
+  // First, everyone except the winner loses their rack penalty.
+  const scores = game.players.map((player, i) =>
+    i === game.winner ? 0 : -rackPenalty(player.rack),
+  );
+
+  // Then the winner gains what everyone else lost.
+  let lost = 0;
+  for (const score of scores) {
+    lost += score; // adds up the negative scores, e.g. -14 + -42 = -56
+  }
+  scores[game.winner] = -lost;
+
+  return scores;
+}
