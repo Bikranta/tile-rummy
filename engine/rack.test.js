@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { sortByColor, sortByNumber } from './rack.js';
+import { sortByColor, sortByNumber, orderSet } from './rack.js';
 import { tile, joker } from './testHelpers.js';
 
 // Color order is the same as COLORS: red, blue, orange, black.
@@ -45,5 +45,33 @@ describe('both sorts', () => {
   test('handle an empty rack', () => {
     expect(sortByColor([])).toEqual([]);
     expect(sortByNumber([])).toEqual([]);
+  });
+});
+
+describe('orderSet (how a set is shown on the table)', () => {
+  const k7 = tile('black', 7, 20);
+  const r10 = tile('red', 10, 21);
+  const r11 = tile('red', 11, 22);
+  const r12 = tile('red', 12, 23);
+  const r13 = tile('red', 13, 24);
+
+  test('shows a run in number order, wherever the tiles were added', () => {
+    expect(orderSet([r10, r11, r12, r9])).toEqual([r9, r10, r11, r12]);
+  });
+
+  test('shows a joker in the gap it fills', () => {
+    expect(orderSet([r5, r7, j])).toEqual([r5, j, r7]);
+  });
+
+  test('shows a spare joker below 12-13, since nothing goes above 13', () => {
+    expect(orderSet([r12, r13, j])).toEqual([j, r12, r13]);
+  });
+
+  test('shows a group in color order (red, blue, orange, black), jokers last', () => {
+    expect(orderSet([k7, j, b7, r7])).toEqual([r7, b7, k7, j]);
+  });
+
+  test('leaves an unfinished set exactly as placed', () => {
+    expect(orderSet([r9, b3])).toEqual([r9, b3]);
   });
 });

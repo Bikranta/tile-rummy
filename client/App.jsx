@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { createGame, drawTile, playTurn } from '../engine/game.js';
-import { sortByColor, sortByNumber } from '../engine/rack.js';
+import { sortByColor, sortByNumber, orderSet } from '../engine/rack.js';
 import { syncSlots, fillSlots, moveTilesTo } from './slots.js';
 import { placeTiles, takeTiles, NEW_SET } from './draft.js';
 import { playBotTurn } from '../engine/bot.js';
@@ -136,7 +136,7 @@ export function App() {
         {board.length === 0 && <p className="hint">The table is empty.</p>}
         {board.map((set, setIndex) => (
           <div className="tiles set" key={setIndex}>
-            {set.map((tile) => (
+            {orderSet(set).map((tile) => (
               <Tile
                 key={tile.id}
                 tile={tile}
