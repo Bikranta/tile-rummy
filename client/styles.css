@@ -215,7 +215,85 @@ button {
   color: #ffb4a8;
 }
 
-/* The player whose turn it is */
-.thinking {
-  text-decoration: underline;
+/* The table: opponents sit north, west and east around the board.
+   Grid "areas" name the parts, and each piece says which area it goes in. */
+.table {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'north north north'
+    'west  board east';
+  gap: 8px;
+  min-height: 50vh;
+  margin: 8px 0;
+}
+
+.table .board {
+  grid-area: board;
+  min-height: 0;
+  margin: 0;
+}
+
+/* An opponent: the dark back of their rack, with face-down tiles. */
+.opponent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 8px;
+  background: #2a2a2a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.opponent.north {
+  grid-area: north;
+  justify-self: center;
+}
+
+.opponent.west,
+.opponent.east {
+  flex-direction: column; /* side racks stand on end */
+  align-self: center;
+}
+
+.opponent.west {
+  grid-area: west;
+}
+
+.opponent.east {
+  grid-area: east;
+}
+
+.tile-backs {
+  display: flex;
+  gap: 2px;
+}
+
+.opponent.west .tile-backs,
+.opponent.east .tile-backs {
+  flex-direction: column;
+}
+
+.tile-back {
+  width: 10px;
+  height: 14px;
+  border-radius: 2px;
+  background: #e8dfc5;
+}
+
+/* On the side racks, tiles lie sideways. */
+.opponent.west .tile-back,
+.opponent.east .tile-back {
+  width: 14px;
+  height: 10px;
+}
+
+/* Whoever's turn it is glows: a bot's rack, or your own. */
+.opponent.active,
+.rack-grid.active {
+  box-shadow:
+    0 0 0 3px #ffd54f,
+    0 0 14px #ffd54f;
 }

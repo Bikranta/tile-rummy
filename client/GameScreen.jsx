@@ -9,6 +9,8 @@ import { syncSlots, fillSlots, moveTilesTo } from './slots.js';
 import { placeTiles, takeTiles, NEW_SET } from './draft.js';
 import { playBotTurn } from '../engine/bot.js';
 import { Tile } from './Tile.jsx';
+import { Opponent } from './Opponent.jsx';
+import { sideOf } from './seats.js';
 
 export const ME = 0; // your seat
 const BOT_DELAY_MS = 1000; // how long each bot "thinks", so you can follow along
@@ -114,53 +116,56 @@ export function GameScreen({ game, setGame }) {
   return (
     <main>
       <header className="status">
-        {game.players.map((player, i) =>
-          i === ME ? null : (
-            <span
-              key={i}
-              className={i === game.currentPlayer ? 'thinking' : ''}
-            >
-              {player.name}: {player.rack.length} tiles
-              {i === game.currentPlayer && ' 💭'}
-            </span>
-          ),
-        )}
         <span>Pool: {game.pool.length}</span>
+        <span>{myTurn ? 'Your turn' : ''}</span>
       </header>
 
-      <section className="board">
-        {board.length === 0 && <p className="hint">The table is empty.</p>}
-        {board.map((set, setIndex) => (
-          <div className="tiles set" key={setIndex}>
-            {orderSet(set).map((tile) => (
-              <Tile
-                key={tile.id}
-                tile={tile}
-                selected={selected.includes(tile.id)}
-                onClick={() => handleBoardTileTap(tile.id)}
-              />
-            ))}
-            {holding && (
-              <button
-                className="add-here"
-                onClick={() => handleSetTap(setIndex)}
-              >
-                +
-              </button>
-            )}
-          </div>
-        ))}
-        {holding && (
-          <button className="new-set" onClick={() => handleSetTap(NEW_SET)}>
-            + New set
-          </button>
+      <div className="table">
+        {game.players.map((player, i) =>
+          i === ME ? null : (
+            <Opponent
+              key={i}
+              player={player}
+              side={sideOf(i, ME, game.players.length)}
+              active={i === game.currentPlayer}
+            />
+          ),
         )}
-      </section>
+
+        <section className="board">
+          {board.length === 0 && <p className="hint">The table is empty.</p>}
+          {board.map((set, setIndex) => (
+            <div className="tiles set" key={setIndex}>
+              {orderSet(set).map((tile) => (
+                <Tile
+                  key={tile.id}
+                  tile={tile}
+                  selected={selected.includes(tile.id)}
+                  onClick={() => handleBoardTileTap(tile.id)}
+                />
+              ))}
+              {holding && (
+                <button
+                  className="add-here"
+                  onClick={() => handleSetTap(setIndex)}
+                >
+                  +
+                </button>
+              )}
+            </div>
+          ))}
+          {holding && (
+            <button className="new-set" onClick={() => handleSetTap(NEW_SET)}>
+              + New set
+            </button>
+          )}
+        </section>
+      </div>
 
       {message && <p className="message">{message}</p>}
 
       <section className="rack">
-        <div className="rack-grid">
+        <div className={`rack-grid${myTurn ? ' active' : ''}`}>
           {slots.map((id, i) => (
             <div className="slot" key={i} onClick={() => handleSlotTap(i)}>
               {id !== null && (
