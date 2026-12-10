@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { createGame, drawTile } from '../engine/game.js';
 import { sortByColor, sortByNumber } from '../engine/rack.js';
-import { arrangeRack } from './arrange.js';
+import { syncSlots, fillSlots, moveTile } from './slots.js';
 import { Tile } from './Tile.jsx';
 
 const PLAYERS = [
@@ -17,15 +17,33 @@ export function App() {
   // (Passing a function means createGame runs once, not on every redraw.)
   const [game, setGame] = useState(() => createGame(PLAYERS));
 
-  // UI state: how you arranged your rack (tile ids). Only your screen cares.
-  const [order, setOrder] = useState([]);
+  // UI state: where your tiles sit in your rack, and which slot you've picked up.
+  const [savedSlots, setSlots] = useState([]);
+  const [selected, setSelected] = useState(null); // a slot number, or null
 
   // DERIVED values: calculated fresh on every redraw, never stored.
-  const rack = arrangeRack(game.players[ME].rack, order);
+  const myRack = game.players[ME].rack;
+  const slots = syncSlots(myRack, savedSlots);
   const myTurn = game.currentPlayer === ME && game.winner === null;
 
   function sortRack(sortFn) {
-    setOrder(sortFn(rack).map((tile) => tile.id));
+    setSlots(fillSlots(sortFn(myRack)));
+    setSelected(null);
+  }
+
+  // Tap a tile to pick it up; tap another slot to move it there (or swap);
+  // tap the same tile again to put it back.
+  function handleSlotTap(i) {
+    if (selected === null) {
+      if (slots[i] !== null) {
+        setSelected(i);
+      }
+      return;
+    }
+    if (selected !== i) {
+      setSlots(moveTile(slots, selected, i));
+    }
+    setSelected(null);
   }
 
   function handleDraw() {
@@ -35,6 +53,7 @@ export function App() {
       next = drawTile(next);
     }
     setGame(next);
+    setSelected(null);
   }
 
   return (
@@ -62,9 +81,16 @@ export function App() {
       </section>
 
       <section className="rack">
-        <div className="tiles">
-          {rack.map((tile) => (
-            <Tile key={tile.id} tile={tile} />
+        <div className="rack-grid">
+          {slots.map((id, i) => (
+            <div className="slot" key={i} onClick={() => handleSlotTap(i)}>
+              {id !== null && (
+                <Tile
+                  tile={myRack.find((tile) => tile.id === id)}
+                  selected={i === selected}
+                />
+              )}
+            </div>
           ))}
         </div>
 
