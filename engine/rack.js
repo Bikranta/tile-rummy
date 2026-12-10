@@ -47,7 +47,7 @@ export function orderSet(set) {
     const ordered = [];
     for (let n = lowest; n <= highest; n++) {
       const real = realTiles.find((tile) => tile.number === n);
-      ordered.push(real ?? jokers.shift()); 
+      ordered.push(real ?? jokers.shift());
     }
     return ordered;
   }
