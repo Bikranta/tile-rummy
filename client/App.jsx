@@ -5,6 +5,7 @@ import { createGame, drawTile, playTurn } from '../engine/game.js';
 import { sortByColor, sortByNumber } from '../engine/rack.js';
 import { syncSlots, fillSlots, moveTile } from './slots.js';
 import { placeTile, takeTile, NEW_SET } from './draft.js';
+import { playBotTurn } from '../engine/bot.js';
 import { Tile } from './Tile.jsx';
 
 const PLAYERS = [
@@ -13,11 +14,11 @@ const PLAYERS = [
 ];
 const ME = 0; // your seat
 
-// TEMPORARY placeholder bots (step 5 replaces this): they always just draw.
+// Let every bot take its turn, until it's your turn again (or someone won).
 function playBots(game) {
   let next = game;
   while (next.currentPlayer !== ME && next.winner === null) {
-    next = drawTile(next);
+    next = playBotTurn(next);
   }
   return next;
 }
