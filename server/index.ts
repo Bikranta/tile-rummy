@@ -7,9 +7,19 @@ import type {
   ClientToServerEvents,
   ServerToClientEvents,
   RoomView,
+  SeatView,
   Reply,
 } from '../shared/protocol.ts';
-import { createRoom, joinRoom, leaveRoom, type Room } from './rooms.ts';
+import {
+  createRoom,
+  joinRoom,
+  leaveRoom,
+  setSeat,
+  seatOf,
+  startProblem,
+  type Room,
+  type Seat,
+} from './rooms.ts';
 
 // Settings come from ENVIRONMENT VARIABLES when deployed, with defaults for
 // your computer. (The host will tell us which port to use; locally it's 3001.)
@@ -27,12 +37,33 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 // Every open room, by code. Lives in memory (gone if the server restarts).
 const rooms = new Map<string, Room>();
 
-// What phones are allowed to know about a room.
-function viewOf(room: Room): RoomView {
+// What a phone may know about one seat: a person's name, never their id.
+function seatView(room: Room, seat: Seat): SeatView {
+  if (seat.kind === 'human') {
+    return { kind: 'human', name: seat.name, isHost: seat.id === room.hostId };
+  }
+  return { kind: seat.kind };
+}
+
+// The room as ONE particular member sees it.
+function viewFor(room: Room, memberId: string): RoomView {
   return {
     code: room.code,
-    members: room.members.map((m) => m.name),
+    seats: room.seats.map((seat) => seatView(room, seat)),
+    mySeat: seatOf(room, memberId),
+    amHost: memberId === room.hostId,
+    startProblem: startProblem(room),
   };
+}
+
+// Send every person in the room their own up-to-date view.
+// (io.to(id) reaches one connection: each socket is reachable by its own id.)
+function sendRoom(room: Room) {
+  for (const seat of room.seats) {
+    if (seat.kind === 'human') {
+      io.to(seat.id).emit('room', viewFor(room, seat.id));
+    }
+  }
 }
 
 // NEVER TRUST THE CLIENT: TypeScript types can't stop a tampered phone from
@@ -51,16 +82,23 @@ function safeReply(reply: unknown): (result: Reply) => void {
     : () => {};
 }
 
+// The room this phone is sitting in, if any.
+function roomOf(socketId: string): Room | undefined {
+  for (const room of rooms.values()) {
+    if (seatOf(room, socketId) !== -1) return room;
+  }
+  return undefined;
+}
+
 // Take this phone out of its room (if any), and tell whoever is still there.
 function leaveCurrentRoom(
   socket: Socket<ClientToServerEvents, ServerToClientEvents>,
 ) {
   const code = leaveRoom(rooms, socket.id);
   if (code === null) return;
-  socket.leave(code);
   const room = rooms.get(code);
   if (room !== undefined) {
-    io.to(code).emit('room', viewOf(room)); // io.to(code) = everyone in that room
+    sendRoom(room);
   }
 }
 
@@ -72,9 +110,8 @@ io.on('connection', (socket) => {
     const reply = safeReply(untrustedReply);
     leaveCurrentRoom(socket); // you can only be in one room at a time
     const room = createRoom(rooms, { id: socket.id, name: cleanName(name) });
-    socket.join(room.code); // Socket.IO's own grouping, used by io.to(code)
     reply({ ok: true });
-    io.to(room.code).emit('room', viewOf(room));
+    sendRoom(room);
     console.log(`room ${room.code} created`);
   });
 
@@ -90,9 +127,19 @@ io.on('connection', (socket) => {
       reply(result);
       return;
     }
-    socket.join(result.room.code);
     reply({ ok: true });
-    io.to(result.room.code).emit('room', viewOf(result.room));
+    sendRoom(result.room);
+  });
+
+  socket.on('setSeat', (seat, choice) => {
+    const room = roomOf(socket.id);
+    if (room === undefined) return;
+    const result = setSeat(room, socket.id, seat, choice);
+    if (!result.ok) return;
+    if (result.kicked !== null) {
+      io.to(result.kicked).emit('kicked'); // tell them before they lose their seat view
+    }
+    sendRoom(room);
   });
 
   socket.on('leaveRoom', () => leaveCurrentRoom(socket));

@@ -328,14 +328,42 @@ button {
   margin: 8px 0;
 }
 
-.members {
-  list-style: none;
+/* The seats in an online room, one row each. */
+.seats {
   padding: 0;
   margin: 16px 0;
-  font-size: 20px;
+  list-style-position: inside;
+  text-align: left;
+}
+
+.seats li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
   font-weight: 700;
 }
 
-.members li {
-  padding: 6px 0;
+.seats li.mine {
+  box-shadow: 0 0 0 2px #ffd54f;
+}
+
+.seat-choices {
+  display: flex;
+  gap: 4px;
+}
+
+.seat-choices button {
+  padding: 6px 10px;
+  font-size: 14px;
+  opacity: 0.6;
+}
+
+.seat-choices button.chosen {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #ffd54f;
 }

@@ -5,6 +5,8 @@ import {
   createRoom,
   joinRoom,
   leaveRoom,
+  setSeat,
+  startProblem,
   CODE_ALPHABET,
   CODE_LENGTH,
   type Room,
@@ -50,21 +52,31 @@ describe('uniqueCode', () => {
   });
 });
 
-describe('rooms', () => {
-  test('creating a room puts you in it as the first member', () => {
-    const rooms = new Map<string, Room>();
-    const room = createRoom(rooms, you, () => 0);
+// A fresh room hosted by you, plus the Map it's stored in.
+function newRoom() {
+  const rooms = new Map<string, Room>();
+  const room = createRoom(rooms, you, () => 0);
+  return { rooms, room };
+}
+
+describe('rooms and seats', () => {
+  test('a new room: you in seat 1, a seat waiting for a friend, the rest off', () => {
+    const { rooms, room } = newRoom();
     expect(room.code).toBe('AAAA');
-    expect(room.members).toEqual([you]);
+    expect(room.hostId).toBe(you.id);
+    expect(room.seats).toEqual([
+      { kind: 'human', ...you },
+      { kind: 'invite' },
+      { kind: 'off' },
+      { kind: 'off' },
+    ]);
     expect(rooms.get('AAAA')).toBe(room);
   });
 
-  test('a friend can join with the code, typed in any case', () => {
-    const rooms = new Map<string, Room>();
-    createRoom(rooms, you, () => 0);
-    const result = joinRoom(rooms, ' aaaa ', sam);
-    expect(result.ok).toBe(true);
-    expect(rooms.get('AAAA')?.members).toEqual([you, sam]);
+  test('a friend takes the first invited seat, with the code typed in any case', () => {
+    const { rooms, room } = newRoom();
+    expect(joinRoom(rooms, ' aaaa ', sam).ok).toBe(true);
+    expect(room.seats[1]).toEqual({ kind: 'human', ...sam });
   });
 
   test('joining a code that does not exist explains why', () => {
@@ -72,29 +84,99 @@ describe('rooms', () => {
     expect(result).toEqual({ ok: false, reason: 'No room with that code.' });
   });
 
-  test('a room holds at most 4 players', () => {
-    const rooms = new Map<string, Room>();
-    createRoom(rooms, you, () => 0);
-    for (let n = 2; n <= 4; n++) {
-      joinRoom(rooms, 'AAAA', { id: `socket-${n}`, name: `P${n}` });
-    }
-    const result = joinRoom(rooms, 'AAAA', { id: 'socket-5', name: 'P5' });
-    expect(result).toEqual({ ok: false, reason: 'That room is full.' });
+  test('nobody can join when no seat is waiting for a friend', () => {
+    const { rooms } = newRoom();
+    joinRoom(rooms, 'AAAA', sam); // takes the only invited seat
+    const result = joinRoom(rooms, 'AAAA', { id: 'socket-3', name: 'Eve' });
+    expect(result).toEqual({
+      ok: false,
+      reason: 'No open seats in that room.',
+    });
   });
 
-  test('leaving removes you; the last one out closes the room', () => {
-    const rooms = new Map<string, Room>();
-    createRoom(rooms, you, () => 0);
+  test('leaving opens your seat again for a friend', () => {
+    const { rooms, room } = newRoom();
     joinRoom(rooms, 'AAAA', sam);
+    expect(leaveRoom(rooms, sam.id)).toBe('AAAA');
+    expect(room.seats[1]).toEqual({ kind: 'invite' });
+  });
 
-    expect(leaveRoom(rooms, sam.id)).toBe('AAAA'); // the room you left
-    expect(rooms.get('AAAA')?.members).toEqual([you]);
-
+  test('when the host leaves, the next person becomes host', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
     leaveRoom(rooms, you.id);
-    expect(rooms.has('AAAA')).toBe(false); // empty, so it's gone
+    expect(room.hostId).toBe(sam.id);
+  });
+
+  test('the last one out closes the room', () => {
+    const { rooms } = newRoom();
+    leaveRoom(rooms, you.id);
+    expect(rooms.has('AAAA')).toBe(false);
   });
 
   test('leaving when you are not in any room does nothing', () => {
     expect(leaveRoom(new Map(), 'nobody')).toBe(null);
+  });
+});
+
+describe('setSeat', () => {
+  test('the host can make a seat a bot, or switch it off', () => {
+    const { room } = newRoom();
+    expect(setSeat(room, you.id, 2, 'ai')).toEqual({ ok: true, kicked: null });
+    expect(room.seats[2]).toEqual({ kind: 'ai' });
+  });
+
+  test('changing a friend’s seat removes them, and says who', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    expect(setSeat(room, you.id, 1, 'off')).toEqual({
+      ok: true,
+      kicked: sam.id,
+    });
+    expect(room.seats[1]).toEqual({ kind: 'off' });
+  });
+
+  test('only the host can change seats', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    expect(setSeat(room, sam.id, 2, 'ai').ok).toBe(false);
+  });
+
+  test("the host can't change their own seat", () => {
+    const { room } = newRoom();
+    expect(setSeat(room, you.id, 0, 'off').ok).toBe(false);
+  });
+
+  test('rejects nonsense from a tampered phone', () => {
+    const { room } = newRoom();
+    expect(setSeat(room, you.id, 7, 'ai').ok).toBe(false);
+    expect(setSeat(room, you.id, '2', 'ai').ok).toBe(false);
+    expect(setSeat(room, you.id, 2, 'boss').ok).toBe(false);
+    expect(room.seats[2]).toEqual({ kind: 'off' }); // nothing changed
+  });
+});
+
+describe('startProblem', () => {
+  test('waits while a seat is still waiting for a friend', () => {
+    const { room } = newRoom(); // seat 1 is invited
+    expect(startProblem(room)).toBe('Waiting for invited friends to join.');
+  });
+
+  test('needs at least 2 players (people or bots)', () => {
+    const { room } = newRoom();
+    setSeat(room, you.id, 1, 'off'); // now it's just you
+    expect(startProblem(room)).toBe('A game needs at least 2 players.');
+  });
+
+  test('is ready with you and a bot', () => {
+    const { room } = newRoom();
+    setSeat(room, you.id, 1, 'ai');
+    expect(startProblem(room)).toBe(null);
+  });
+
+  test('is ready with you and a friend who joined', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    expect(startProblem(room)).toBe(null);
   });
 });

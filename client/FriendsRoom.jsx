@@ -1,5 +1,5 @@
 // FriendsRoom.jsx — create a room (or join one from an invite link), share
-// the link, and see who's in the room. Starting the game comes in step 4.
+// the link, and set up the seats. Starting the game comes in step 6.
 //   inviteCode — the code from the link you opened, or null
 //   onBack     — go back to the solo lobby
 
@@ -9,17 +9,52 @@ import { socket } from './socket.js';
 // Remember your name on this phone, so you only type it once.
 const NAME_KEY = 'tile-rummy-name';
 
+// How each kind of seat is described to the players.
+const SEAT_LABELS = {
+  invite: '✉️ waiting for a friend…',
+  ai: '🤖 Bot',
+  off: '— off —',
+};
+
+// The buttons the host gets for each seat.
+const SEAT_CHOICES = [
+  { choice: 'invite', label: 'Invite' },
+  { choice: 'ai', label: 'AI' },
+  { choice: 'off', label: 'Off' },
+];
+
 export function FriendsRoom({ inviteCode, onBack }) {
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
   const [room, setRoom] = useState(null); // the room you're in (from the server)
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  // Listen for room updates from the server while this screen is showing.
+  // Listen to the server while this screen is showing.
   useEffect(() => {
+    function handleKicked() {
+      setRoom(null);
+      setError('The host removed you from the room.');
+    }
     socket.on('room', setRoom);
-    return () => socket.off('room', setRoom);
+    socket.on('kicked', handleKicked);
+    return () => {
+      socket.off('room', setRoom);
+      socket.off('kicked', handleKicked);
+    };
   }, []);
+
+  // Host only: change a seat — asking first if that would remove a friend.
+  function handleSeatChoice(seatIndex, choice) {
+    const seat = room.seats[seatIndex];
+    if (seat.kind === choice) return; // already that
+    if (
+      seat.kind === 'human' &&
+      !window.confirm(`Remove ${seat.name} from the room?`)
+    ) {
+      return; // the host changed their mind
+    }
+    socket.emit('setSeat', seatIndex, choice);
+  }
 
   function handleReply(result) {
     setError(result.ok ? null : result.reason);
@@ -93,13 +128,34 @@ export function FriendsRoom({ inviteCode, onBack }) {
           {copied ? 'Link copied ✓' : 'Share invite link'}
         </button>
       </div>
-      <ul className="members">
-        {room.members.map((member, i) => (
-          <li key={i}>{member}</li>
+      <ol className="seats">
+        {room.seats.map((seat, i) => (
+          <li key={i} className={i === room.mySeat ? 'mine' : ''}>
+            <span className="seat-name">
+              {seat.kind === 'human'
+                ? `${seat.name}${seat.isHost ? ' (host)' : ''}${i === room.mySeat ? ' — you' : ''}`
+                : SEAT_LABELS[seat.kind]}
+            </span>
+            {/* Only the host gets buttons, and never on their own seat. */}
+            {room.amHost && i !== room.mySeat && (
+              <span className="seat-choices">
+                {SEAT_CHOICES.map(({ choice, label }) => (
+                  <button
+                    key={choice}
+                    className={seat.kind === choice ? 'chosen' : ''}
+                    onClick={() => handleSeatChoice(i, choice)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </span>
+            )}
+          </li>
         ))}
-      </ul>
+      </ol>
       <p className="hint">
-        Waiting for friends… (starting the game comes next)
+        {room.startProblem ??
+          'Ready to start! (Starting the game comes in step 6.)'}
       </p>
       <div className="buttons">
         <button onClick={handleBack}>Leave room</button>

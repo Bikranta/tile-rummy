@@ -1,8 +1,9 @@
 // rooms.ts — rooms that friends join with a short code, like "KQ7M".
+// A room has MAX_PLAYERS seats; the host chooses what each seat is.
 // The rooms live in the server's memory (a Map from code to room), so they
 // disappear if the server restarts — fine for now (saving them is Phase 5).
 
-import { MAX_PLAYERS } from '../engine/game.js';
+import { MIN_PLAYERS, MAX_PLAYERS } from '../engine/game.js';
 
 // No 0/O or 1/I/L: they look alike on screen and sound alike read aloud.
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -11,10 +12,24 @@ export const CODE_LENGTH = 4;
 // Someone connected to the server. `id` is their connection (socket) id.
 export type Member = { id: string; name: string };
 
-export type Room = { code: string; members: Member[] };
+// What a seat can be. Only a 'human' seat has someone in it.
+export type Seat =
+  | { kind: 'human'; id: string; name: string } // a connected person
+  | { kind: 'invite' } // waiting for a friend to join
+  | { kind: 'ai' } // a bot will play here
+  | { kind: 'off' }; // nobody plays here
+
+// The choices the host can make for a seat.
+export type SeatChoice = 'invite' | 'ai' | 'off';
+
+export type Room = { code: string; hostId: string; seats: Seat[] };
 
 export type JoinResult =
   { ok: true; room: Room } | { ok: false; reason: string };
+
+export type SeatResult =
+  | { ok: true; kicked: string | null } // the id of anyone removed, or null
+  | { ok: false; reason: string };
 
 // A random code, e.g. "KQ7M".
 export function makeCode(random: () => number = Math.random): string {
@@ -38,19 +53,25 @@ export function uniqueCode(
   return code;
 }
 
-// Make a new room with `host` as its first member.
+// Make a new room. The host sits in seat 0, seat 1 waits for a friend,
+// and the rest start switched off.
 export function createRoom(
   rooms: Map<string, Room>,
   host: Member,
   random: () => number = Math.random,
 ): Room {
   const code = uniqueCode((c) => rooms.has(c), random);
-  const room: Room = { code: code, members: [host] };
+  const seats: Seat[] = [{ kind: 'human', ...host }, { kind: 'invite' }];
+  while (seats.length < MAX_PLAYERS) {
+    seats.push({ kind: 'off' });
+  }
+  const room: Room = { code: code, hostId: host.id, seats: seats };
   rooms.set(code, room);
   return room;
 }
 
-// Add `member` to the room with this code (typed in any case, spaces ignored).
+// Seat `member` in the first seat that's waiting for a friend.
+// (The code can be typed in any case; spaces are ignored.)
 export function joinRoom(
   rooms: Map<string, Room>,
   code: string,
@@ -60,27 +81,87 @@ export function joinRoom(
   if (room === undefined) {
     return { ok: false, reason: 'No room with that code.' };
   }
-  if (room.members.length >= MAX_PLAYERS) {
-    return { ok: false, reason: 'That room is full.' };
+  const open = room.seats.findIndex((seat) => seat.kind === 'invite');
+  if (open === -1) {
+    return { ok: false, reason: 'No open seats in that room.' };
   }
-  room.members.push(member);
+  room.seats[open] = { kind: 'human', ...member };
   return { ok: true, room: room };
 }
 
-// Take this member out of whatever room they're in. Empty rooms are closed.
+// Which seat is this member in? (-1 if none.)
+export function seatOf(room: Room, memberId: string): number {
+  return room.seats.findIndex(
+    (seat) => seat.kind === 'human' && seat.id === memberId,
+  );
+}
+
+// Take this member out of whatever room they're in; their seat opens up
+// again for a friend. If the host left, the next person becomes host.
+// The last person out closes the room.
 // Returns the code of the room they left (so the others can be told), or null.
 export function leaveRoom(
   rooms: Map<string, Room>,
   memberId: string,
 ): string | null {
   for (const room of rooms.values()) {
-    if (room.members.some((m) => m.id === memberId)) {
-      room.members = room.members.filter((m) => m.id !== memberId);
-      if (room.members.length === 0) {
-        rooms.delete(room.code);
-      }
-      return room.code;
+    const seat = seatOf(room, memberId);
+    if (seat === -1) continue;
+
+    room.seats[seat] = { kind: 'invite' };
+    const nextHuman = room.seats.find((s) => s.kind === 'human');
+    if (nextHuman === undefined) {
+      rooms.delete(room.code);
+    } else if (room.hostId === memberId) {
+      room.hostId = nextHuman.id;
     }
+    return room.code;
+  }
+  return null;
+}
+
+// The host sets a seat to Invite, AI or Off. If a friend was sitting there,
+// they're removed (the screen asks the host to confirm first).
+// Everything is checked, because the request comes from a phone.
+export function setSeat(
+  room: Room,
+  byId: string,
+  seat: unknown,
+  choice: unknown,
+): SeatResult {
+  if (byId !== room.hostId) {
+    return { ok: false, reason: 'Only the host can change seats.' };
+  }
+  if (
+    typeof seat !== 'number' ||
+    !Number.isInteger(seat) ||
+    seat < 0 ||
+    seat >= room.seats.length
+  ) {
+    return { ok: false, reason: 'There is no such seat.' };
+  }
+  if (choice !== 'invite' && choice !== 'ai' && choice !== 'off') {
+    return { ok: false, reason: 'That is not a seat choice.' };
+  }
+  const current = room.seats[seat];
+  if (current.kind === 'human' && current.id === byId) {
+    return { ok: false, reason: "You can't change your own seat." };
+  }
+  const kicked = current.kind === 'human' ? current.id : null;
+  room.seats[seat] = { kind: choice };
+  return { ok: true, kicked: kicked };
+}
+
+// Why the game can't start yet, or null if it can.
+export function startProblem(room: Room): string | null {
+  if (room.seats.some((seat) => seat.kind === 'invite')) {
+    return 'Waiting for invited friends to join.';
+  }
+  const players = room.seats.filter(
+    (seat) => seat.kind === 'human' || seat.kind === 'ai',
+  ).length;
+  if (players < MIN_PLAYERS) {
+    return `A game needs at least ${MIN_PLAYERS} players.`;
   }
   return null;
 }
