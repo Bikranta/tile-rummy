@@ -3,6 +3,8 @@
 // points at every place on the other side that needs to change too.
 // (This is the main reason we switched to TypeScript for Phase 3.)
 
+import type { Tile, Board } from '../engine/types.ts';
+
 // One seat, as a phone sees it. Only a person's NAME is shared —
 // never their connection id, which is the server's business.
 export type SeatView =
@@ -19,6 +21,28 @@ export type RoomView = {
   mySeat: number;
   amHost: boolean;
   startProblem: string | null; // why the game can't start yet, or null if it can
+};
+
+// Another player, as a phone sees them during a game: HOW MANY tiles they
+// have, but not which — until the game is over, when everyone shows their rack.
+export type PlayerView = {
+  name: string;
+  type: 'human' | 'ai';
+  tileCount: number;
+  hasMelded: boolean;
+  rack: Tile[] | null; // null while playing; the tiles once the game is over
+};
+
+// The game as ONE phone sees it. The real Game (on the server) also has
+// every rack and the pool's order — those are secrets and never leave it.
+export type GameView = {
+  board: Board;
+  poolCount: number; // only how many tiles are left to draw, never which
+  currentPlayer: number;
+  winner: number | null;
+  mySeat: number;
+  myRack: Tile[];
+  players: PlayerView[];
 };
 
 // The server's answer to "create a room" or "join a room".
