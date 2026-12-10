@@ -1,17 +1,34 @@
-// App.jsx — the whole game screen. For now, just a few sample tiles.
+// App.jsx — the whole game screen. For now: your dealt rack, with sort buttons.
 
+import { useState } from 'react';
+import { createGame } from '../engine/game.js';
+import { sortByColor, sortByNumber } from '../engine/rack.js';
 import { Tile } from './Tile.jsx';
 
+// A real game, dealt once when the page loads (step 3 will move this into state).
+const game = createGame([
+  { name: 'You', type: 'human' },
+  { name: 'Bot 1', type: 'ai' },
+]);
+
 export function App() {
+  // `rack` is a piece of STATE: data that can change while the page is open.
+  // `setRack` replaces it — and React then redraws the screen to match.
+  const [rack, setRack] = useState(game.players[0].rack);
+
   return (
     <main>
       <h1>Tile Rummy</h1>
+
       <div className="tiles">
-        <Tile tile={{ id: 1, color: 'red', number: 11 }} />
-        <Tile tile={{ id: 2, color: 'blue', number: 10 }} />
-        <Tile tile={{ id: 3, color: 'orange', number: 13 }} />
-        <Tile tile={{ id: 4, color: 'black', number: 13 }} />
-        <Tile tile={{ id: 5, joker: true }} />
+        {rack.map((tile) => (
+          <Tile key={tile.id} tile={tile} />
+        ))}
+      </div>
+
+      <div className="buttons">
+        <button onClick={() => setRack(sortByColor(rack))}>789</button>
+        <button onClick={() => setRack(sortByNumber(rack))}>777</button>
       </div>
     </main>
   );
