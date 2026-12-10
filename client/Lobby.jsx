@@ -3,6 +3,7 @@
 // (Phase 3 adds "Invite friend" for each seat.)
 
 import { MIN_PLAYERS, MAX_PLAYERS } from '../engine/game.js';
+import { OnlineStatus } from './OnlineStatus.jsx';
 
 // [2, 3, 4] — worked out from the engine's limits, so they can never disagree.
 const PLAYER_COUNTS = Array.from(
@@ -30,6 +31,7 @@ export function Lobby({ onStart }) {
         ))}
       </div>
       <p className="hint">You against computer players.</p>
+      <OnlineStatus />
     </main>
   );
 }
