@@ -170,3 +170,13 @@ button {
   font-weight: 800;
   text-align: center;
 }
+
+/* The + at the end of each set, shown while you're holding tiles. */
+.add-here {
+  width: 30px;
+  height: 42px;
+  padding: 0;
+  background: transparent;
+  color: white;
+  border: 2px dashed rgba(255, 255, 255, 0.6);
+}

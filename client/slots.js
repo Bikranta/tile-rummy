@@ -39,11 +39,27 @@ export function fillSlots(tiles) {
   return [...tiles.map((tile) => tile.id), ...Array(empties).fill(null)];
 }
 
-// Move the tile in slot `from` to slot `to`. If `to` already holds a tile,
-// the two swap places. (Moving into an empty slot is just swapping with null!)
-export function moveTile(slots, from, to) {
-  const result = [...slots];
-  result[from] = slots[to];
-  result[to] = slots[from];
+// Move the tiles with these ids into empty slots, starting at slot `start` and
+// going right (then on to the next row). Tiles already in the rack leave their
+// old slots; tiles coming back from the board just get placed.
+export function moveTilesTo(slots, ids, start) {
+  // 1. Lift the tiles out of their old slots.
+  const result = slots.map((id) => (ids.includes(id) ? null : id));
+
+  // 2. Drop each one into the next empty slot from `start` onward.
+  let i = start;
+  for (const id of ids) {
+    while (i < result.length && result[i] !== null) {
+      i++; // this slot is taken: try the next one
+    }
+    if (i === result.length) {
+      i = result.indexOf(null); // reached the end: use the first gap anywhere
+    }
+    if (i === -1) {
+      result.push(...Array(SLOTS_PER_ROW).fill(null)); // no gaps at all: add a row
+      i = result.indexOf(null);
+    }
+    result[i] = id;
+  }
   return result;
 }
