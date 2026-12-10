@@ -1,9 +1,10 @@
 // Lobby.jsx — the start screen: choose how many players. Bots fill the other seats.
 //   onStart(playerSetups) — called with one { name, type } per seat
-// (Phase 3 adds "Invite friend" for each seat.)
+//   onFriends()           — called when you choose to play with friends
 
 import { MIN_PLAYERS, MAX_PLAYERS } from '../engine/game.js';
 import { OnlineStatus } from './OnlineStatus.jsx';
+import { socket } from './socket.js';
 
 // [2, 3, 4] — worked out from the engine's limits, so they can never disagree.
 const PLAYER_COUNTS = Array.from(
@@ -18,7 +19,7 @@ function seatsFor(count) {
   );
 }
 
-export function Lobby({ onStart }) {
+export function Lobby({ onStart, onFriends }) {
   return (
     <main className="lobby">
       <h1>Tile Rummy</h1>
@@ -31,6 +32,12 @@ export function Lobby({ onStart }) {
         ))}
       </div>
       <p className="hint">You against computer players.</p>
+      {/* Only shown when there's a server to connect to. */}
+      {socket !== null && (
+        <div className="buttons">
+          <button onClick={onFriends}>Play with friends</button>
+        </div>
+      )}
       <OnlineStatus />
     </main>
   );

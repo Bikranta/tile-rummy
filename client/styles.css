@@ -316,3 +316,26 @@ button {
 .minus {
   color: #ffb4a8;
 }
+
+/* Play with friends */
+.name-input {
+  font: inherit;
+  font-size: 18px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  width: min(260px, 80%);
+  margin: 8px 0;
+}
+
+.members {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.members li {
+  padding: 6px 0;
+}
