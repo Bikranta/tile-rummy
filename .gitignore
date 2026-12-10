@@ -3,3 +3,6 @@ node_modules/
 
 # Mac system files
 .DS_Store
+
+# Built website — recreate anytime with `npm run build` (Vercel builds its own)
+dist/
