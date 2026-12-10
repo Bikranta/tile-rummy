@@ -192,29 +192,6 @@ button {
   flex-wrap: wrap;
 }
 
-.scores {
-  margin: 16px auto;
-  border-collapse: collapse;
-  font-size: 18px;
-}
-
-.scores td {
-  padding: 6px 12px;
-  text-align: left;
-}
-
-.scores .winner {
-  font-weight: 800;
-}
-
-.scores .plus {
-  color: #9be29b;
-}
-
-.scores .minus {
-  color: #ffb4a8;
-}
-
 /* The table: opponents sit north, west and east around the board.
    Grid "areas" name the parts, and each piece says which area it goes in. */
 .table {
@@ -296,4 +273,46 @@ button {
   box-shadow:
     0 0 0 3px #ffd54f,
     0 0 14px #ffd54f;
+}
+
+/* Game-over results: one card per player, with the tiles they were left holding. */
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0;
+  text-align: left;
+}
+
+.result {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.result.winner {
+  box-shadow: 0 0 0 3px #ffd54f;
+}
+
+.result-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+/* Smaller tiles, like on the table. */
+.result .tile {
+  width: 30px;
+  height: 42px;
+  font-size: 18px;
+}
+
+.plus {
+  color: #9be29b;
+}
+
+.minus {
+  color: #ffb4a8;
 }

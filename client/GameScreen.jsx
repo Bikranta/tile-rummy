@@ -10,9 +10,8 @@ import { placeTiles, takeTiles, NEW_SET } from './draft.js';
 import { playBotTurn } from '../engine/bot.js';
 import { Tile } from './Tile.jsx';
 import { Opponent } from './Opponent.jsx';
-import { sideOf } from './seats.js';
+import { ME, sideOf } from './seats.js';
 
-export const ME = 0; // your seat
 const BOT_DELAY_MS = 1000; // how long each bot "thinks", so you can follow along
 
 export function GameScreen({ game, setGame }) {
