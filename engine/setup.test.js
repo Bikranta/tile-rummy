@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { createTileBag } from './tiles.js';
+import { createTileBag } from './tiles.ts';
 import { shuffle, deal, TILES_PER_RACK } from './setup.js';
 
 describe('shuffle', () => {

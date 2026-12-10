@@ -2,7 +2,7 @@
 // A "set" is either a RUN (same color, consecutive numbers)
 // or a GROUP (same number, different colors).
 
-import { COLORS } from './tiles.js';
+import { COLORS } from './tiles.ts';
 
 export const MIN_SET_SIZE = 3;
 export const MAX_NUMBER = 13; // highest number on a tile

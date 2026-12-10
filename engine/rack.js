@@ -1,7 +1,7 @@
 // rack.js — arranging tiles: in a player's rack, and within a set on the table.
 // Arranging doesn't change the rules; it only helps players see what's there.
 
-import { COLORS } from './tiles.js';
+import { COLORS } from './tiles.ts';
 import { MAX_NUMBER, isValidRun, isValidGroup } from './sets.js';
 
 // Where a tile's color comes in the order red, blue, orange, black (0–3).

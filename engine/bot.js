@@ -3,7 +3,7 @@
 // big enough first meld), adds single tiles to sets on the table, or draws.
 // It doesn't rearrange the table or use jokers yet — that's for a smarter bot later.
 
-import { COLORS } from './tiles.js';
+import { COLORS } from './tiles.ts';
 import { MIN_SET_SIZE, MAX_NUMBER, isValidSet } from './sets.js';
 import { meetsInitialMeld } from './points.js';
 import { playTurn, drawTile } from './game.js';

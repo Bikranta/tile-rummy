@@ -1,0 +1,29 @@
+{
+  // tsconfig.json — settings for the TypeScript type checker (`npm run typecheck`).
+  "compilerOptions": {
+    // Check only; never write out .js files. Vite and Node strip the types themselves.
+    "noEmit": true,
+
+    // How imports work: modern ES modules, with the file extension written out
+    // (`./tiles.ts`), which is what both Node and Vite expect.
+    "module": "nodenext",
+    "target": "es2024",
+    "allowImportingTsExtensions": true,
+
+    // Only use TypeScript features that can simply be erased, leaving plain
+    // JavaScript — that's what lets Node run .ts files directly.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+
+    // Gradual adoption: .js files are allowed, but not checked yet.
+    "allowJs": true,
+    "checkJs": false,
+
+    // The strictest (and most helpful) level of checking.
+    "strict": true,
+
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["engine", "client", "server", "shared"]
+}

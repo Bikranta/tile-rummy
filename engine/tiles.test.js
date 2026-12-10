@@ -2,7 +2,7 @@
 // Vitest automatically finds and runs any file ending in .test.js
 
 import { describe, test, expect } from 'vitest';
-import { createTileBag, COLORS } from './tiles.js';
+import { createTileBag, COLORS } from './tiles.ts';
 
 describe('createTileBag', () => {
   test('makes 106 tiles in total', () => {

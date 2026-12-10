@@ -1,14 +1,14 @@
-// tiles.js — what a tile is, and how to make a full bag of them.
-//
-// A normal tile looks like:  { id: 23, color: 'red', number: 7 }
-// A joker looks like:        { id: 104, joker: true }
+// tiles.ts — what a tile is, and how to make a full bag of them.
+// (The shapes of a tile and a joker are written down in types.ts.)
+
+import type { Color, Tile } from './types.ts';
 
 // The four tile colors. `export` lets other files import this.
-export const COLORS = ['red', 'blue', 'orange', 'black'];
+export const COLORS: Color[] = ['red', 'blue', 'orange', 'black'];
 
 // Builds and returns an array of all 106 tiles (not shuffled).
-export function createTileBag() {
-  const tiles = [];
+export function createTileBag(): Tile[] {
+  const tiles: Tile[] = [];
   let nextId = 0;
 
   COLORS.forEach((color) => {

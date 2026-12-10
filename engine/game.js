@@ -11,7 +11,7 @@
 // }
 // Anything that can be calculated (like pool.length) is NOT stored.
 
-import { createTileBag } from './tiles.js';
+import { createTileBag } from './tiles.ts';
 import { shuffle, deal } from './setup.js';
 import { isValidBoard } from './sets.js';
 import {
