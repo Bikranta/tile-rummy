@@ -13,6 +13,7 @@
 import { createTileBag } from './tiles.js';
 import { shuffle, deal } from './setup.js';
 import { isValidBoard } from './sets.js';
+import { meetsInitialMeld, INITIAL_MELD_POINTS } from './points.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
@@ -84,6 +85,15 @@ function idsOnBoard(board) {
   return board.flat().map((tile) => tile.id);
 }
 
+// A label for a set based on WHICH tiles it holds, ignoring their order:
+// the sorted ids joined into text. [r3, r1, r2] and [r1, r2, r3] both → "101,102,103".
+function setKey(set) {
+  return set
+    .map((tile) => tile.id)
+    .sort((a, b) => a - b)
+    .join(',');
+}
+
 // The current player ends their turn with the table looking like `newBoard`.
 // Returns either:
 //   { ok: true, game }      — a NEW game with the play applied
@@ -138,6 +148,32 @@ export function playTurn(game, newBoard) {
       ok: false,
       reason: 'Every set on the table must be a valid run or group.',
     };
+  }
+
+  // Rule 5: before a player's first meld, the table must be left untouched,
+  // and the new sets (all from their rack) must be worth enough points.
+  if (!player.hasMelded) {
+    const oldKeys = new Set(game.board.map((set) => setKey(set)));
+    const newKeys = new Set(newBoard.map((set) => setKey(set)));
+
+    // Every set that was on the table is still there, exactly as it was.
+    for (const key of oldKeys) {
+      if (!newKeys.has(key)) {
+        return {
+          ok: false,
+          reason: "Before your first meld, you can't change sets on the table.",
+        };
+      }
+    }
+
+    // The sets that weren't on the table before are the ones you played.
+    const playedSets = newBoard.filter((set) => !oldKeys.has(setKey(set)));
+    if (playedSets.length === 0 || !meetsInitialMeld(playedSets)) {
+      return {
+        ok: false,
+        reason: `Your first play must be worth at least ${INITIAL_MELD_POINTS} points.`,
+      };
+    }
   }
 
   // All rules passed — build the new game.

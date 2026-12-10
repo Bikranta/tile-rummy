@@ -251,3 +251,74 @@ describe('playTurn: illegal plays', () => {
     expect(result.ok).toBe(false);
   });
 });
+
+// Rule 5: a player who hasn't melded yet must leave the table untouched and
+// put down NEW sets from their own rack worth at least 30 points.
+const b10 = tile('blue', 10, 310); // in your rack
+const b11 = tile('blue', 11, 311); // in your rack
+const b12 = tile('blue', 12, 312); // in your rack
+
+describe('playTurn: first play (initial meld)', () => {
+  test('accepts new sets worth 30 or more, leaving the table alone (example A)', () => {
+    const game = handBuiltGame({
+      rack: [r4, b10, b11, b12],
+      board: [[r1, r2, r3]],
+      hasMelded: false,
+    });
+    const result = playTurn(game, [
+      [r1, r2, r3],
+      [b10, b11, b12], // 33 points
+    ]);
+    expect(result.ok).toBe(true);
+    expect(result.game.players[0].hasMelded).toBe(true);
+  });
+
+  test('accepts the old set with its tiles in a different order (example C)', () => {
+    const game = handBuiltGame({
+      rack: [r4, b10, b11, b12],
+      board: [[r1, r2, r3]],
+      hasMelded: false,
+    });
+    const result = playTurn(game, [
+      [b10, b11, b12],
+      [r3, r2, r1], // same set as before, just reordered
+    ]);
+    expect(result.ok).toBe(true);
+  });
+
+  test('rejects a first play worth less than 30', () => {
+    const game = handBuiltGame({
+      rack: [r7, r8, r9],
+      board: [[r1, r2, r3]],
+      hasMelded: false,
+    });
+    const result = playTurn(game, [
+      [r1, r2, r3],
+      [r7, r8, r9], // only 24 points
+    ]);
+    expect(result.ok).toBe(false);
+  });
+
+  test('rejects touching the table before melding, even with 30+ points (example B)', () => {
+    const game = handBuiltGame({
+      rack: [r4, b10, b11, b12],
+      board: [[r1, r2, r3]],
+      hasMelded: false,
+    });
+    const result = playTurn(game, [
+      [r1, r2, r3, r4], // changed a set on the table
+      [b10, b11, b12],
+    ]);
+    expect(result.ok).toBe(false);
+  });
+
+  test('after melding, small plays onto the table are fine', () => {
+    const game = handBuiltGame({
+      rack: [r4, r7],
+      board: [[r1, r2, r3]],
+      hasMelded: true,
+    });
+    const result = playTurn(game, [[r1, r2, r3, r4]]); // just 4 points
+    expect(result.ok).toBe(true);
+  });
+});
