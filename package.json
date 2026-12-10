@@ -6,14 +6,21 @@
   "scripts": {
     "test": "vitest run",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "dev": "vite"
   },
   "keywords": [],
   "author": "Bikranta",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
     "prettier": "3.10.2",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

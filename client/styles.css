@@ -1,0 +1,63 @@
+/* styles.css — how things look. Classic cream tiles with bold colored numbers. */
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #1f5f3f; /* green table */
+  color: white;
+}
+
+main {
+  padding: 12px;
+}
+
+.tiles {
+  display: flex; /* line tiles up in a row... */
+  flex-wrap: wrap; /* ...and wrap onto the next line when out of room */
+  gap: 4px;
+}
+
+.tile {
+  width: 44px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f6eed8; /* cream */
+  border-radius: 6px;
+  box-shadow:
+    inset 0 -3px 0 #d9ccaa,
+    0 2px 3px rgba(0, 0, 0, 0.35);
+  font-size: 26px;
+  font-weight: 800;
+  user-select: none; /* tiles are game pieces, not text: no highlighting on tap/long-press */
+}
+
+.tile.red {
+  color: #c62828;
+}
+.tile.blue {
+  color: #1e5bb8;
+}
+.tile.orange {
+  color: #e07b00;
+}
+.tile.black {
+  color: #1d1d1d;
+}
+
+/* Our own joker design: a star filled with all four tile colors.
+   The gradient is on the <span> (just the star), so the tile stays cream. */
+.tile.joker span {
+  font-size: 34px;
+  background-image: linear-gradient(
+    135deg,
+    #c62828,
+    #e07b00 35%,
+    #1e5bb8 65%,
+    #1d1d1d
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
