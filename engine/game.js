@@ -7,13 +7,18 @@
 //   pool: [tiles],                    // tiles left to draw
 //   currentPlayer: 0,                 // index into players: whose turn it is
 //   winner: null,                     // index of the winner, or null while playing
+//   passesInARow: 0,                  // passes with an EMPTY pool since the last play/draw
 // }
 // Anything that can be calculated (like pool.length) is NOT stored.
 
 import { createTileBag } from './tiles.js';
 import { shuffle, deal } from './setup.js';
 import { isValidBoard } from './sets.js';
-import { meetsInitialMeld, INITIAL_MELD_POINTS } from './points.js';
+import {
+  meetsInitialMeld,
+  INITIAL_MELD_POINTS,
+  rackPenalty,
+} from './points.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
@@ -46,6 +51,7 @@ export function createGame(playerSetups, random = Math.random) {
     pool: pool,
     currentPlayer: 0,
     winner: null,
+    passesInARow: 0,
   };
 }
 
@@ -54,12 +60,32 @@ function nextPlayer(game) {
   return (game.currentPlayer + 1) % game.players.length;
 }
 
+// Which player has the lowest rack penalty? (On a tie, the earlier seat.)
+function lowestPenaltyPlayer(players) {
+  let best = 0; // start by assuming player 0 is best...
+  for (let i = 1; i < players.length; i++) {
+    // ...then check everyone else against the best so far.
+    if (rackPenalty(players[i].rack) < rackPenalty(players[best].rack)) {
+      best = i;
+    }
+  }
+  return best;
+}
+
 // The current player draws the top tile of the pool, then the turn passes.
-// If the pool is empty, the turn just passes.
+// If the pool is empty, the turn just passes; if EVERYONE has passed in a row,
+// nobody can play, so the game ends and the lowest rack penalty wins.
 // Returns a NEW game; the original is never changed.
 export function drawTile(game) {
   if (game.pool.length === 0) {
-    return { ...game, currentPlayer: nextPlayer(game) };
+    const passesInARow = game.passesInARow + 1;
+    const blocked = passesInARow === game.players.length;
+    return {
+      ...game,
+      passesInARow: passesInARow,
+      currentPlayer: nextPlayer(game),
+      winner: blocked ? lowestPenaltyPlayer(game.players) : null,
+    };
   }
 
   const tile = game.pool[0];
@@ -77,6 +103,7 @@ export function drawTile(game) {
     players: players,
     pool: pool,
     currentPlayer: nextPlayer(game),
+    passesInARow: 0,
   };
 }
 
@@ -191,6 +218,7 @@ export function playTurn(game, newBoard) {
       board: newBoard,
       currentPlayer: won ? game.currentPlayer : nextPlayer(game),
       winner: won ? game.currentPlayer : null,
+      passesInARow: 0,
     },
   };
 }

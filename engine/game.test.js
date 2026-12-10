@@ -143,6 +143,7 @@ function handBuiltGame({ rack, board, hasMelded = true }) {
     pool: [],
     currentPlayer: 0,
     winner: null,
+    passesInARow: 0,
   };
 }
 
@@ -320,5 +321,45 @@ describe('playTurn: first play (initial meld)', () => {
     });
     const result = playTurn(game, [[r1, r2, r3, r4]]); // just 4 points
     expect(result.ok).toBe(true);
+  });
+});
+
+// When the pool is empty, drawing is just passing. If everyone passes in a
+// row, nobody can play, so the game ends: the lowest rack penalty wins.
+describe('game end when the pool is empty', () => {
+  test('a new game starts with no passes', () => {
+    expect(createGame(twoPlayers).passesInARow).toBe(0);
+  });
+
+  test('drawing a real tile resets the count', () => {
+    const game = { ...createGame(twoPlayers), passesInARow: 1 };
+    expect(drawTile(game).passesInARow).toBe(0);
+  });
+
+  test('passing with an empty pool adds one', () => {
+    const game = handBuiltGame({ rack: [r4], board: [[r1, r2, r3]] });
+    const next = drawTile(game);
+    expect(next.passesInARow).toBe(1);
+    expect(next.winner).toBe(null); // Bot 1 hasn't passed yet
+  });
+
+  test('a legal play resets the count', () => {
+    const game = {
+      ...handBuiltGame({ rack: [r4, r7], board: [[r1, r2, r3]] }),
+      passesInARow: 1,
+    };
+    const result = playTurn(game, [[r1, r2, r3, r4]]);
+    expect(result.game.passesInARow).toBe(0);
+  });
+
+  test('ends when everyone has passed; the lowest rack penalty wins', () => {
+    // You hold 4 + 7 = 11. Bot 1 holds r10 = 10. Bot 1 already passed.
+    const game = {
+      ...handBuiltGame({ rack: [r4, r7], board: [[r1, r2, r3]] }),
+      passesInARow: 1,
+    };
+    const next = drawTile(game); // you pass too: 2 passes, 2 players
+    expect(next.passesInARow).toBe(2);
+    expect(next.winner).toBe(1); // Bot 1, with the lower penalty
   });
 });
