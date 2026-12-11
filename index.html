@@ -5,6 +5,18 @@
     <!-- Makes the page fit a phone screen instead of a zoomed-out desktop page -->
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tile Rummy</title>
+
+    <!-- Installable app ("Add to Home Screen"): the manifest describes it -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The tab icon, and the icon iPhones use on the home screen -->
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Colors the phone's status bar to match the table -->
+    <meta name="theme-color" content="#1f5f3f" />
+    <!-- On iPhone: open full-screen from the home screen, with this name -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Tile Rummy" />
   </head>
   <body>
     <!-- React draws the whole game inside this empty box -->

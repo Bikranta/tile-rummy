@@ -1,0 +1,21 @@
+{
+  "name": "Tile Rummy",
+  "short_name": "Tile Rummy",
+  "description": "A rummy-style tile game you can play on your phone with friends or against computer players.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1f5f3f",
+  "theme_color": "#1f5f3f",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

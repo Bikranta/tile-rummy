@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Tile Rummy app icon: a red 7-8-9 run on the green table.
+       Everything important stays inside the middle 80%, because phones may
+       crop icons into circles or rounded squares ("maskable" icons). -->
+  <rect width="512" height="512" fill="#1f5f3f"/>
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="800"
+     font-size="104" text-anchor="middle" fill="#c62828">
+    <!-- each tile: a shadow, a darker bottom edge, the cream face, the number -->
+    <g transform="translate(84 170)">
+      <rect x="4" y="10" width="108" height="160" rx="16" fill="#000" opacity="0.3"/>
+      <rect width="108" height="160" rx="16" fill="#d9ccaa"/>
+      <rect width="108" height="150" rx="16" fill="#f6eed8"/>
+      <text x="54" y="112">7</text>
+    </g>
+    <g transform="translate(200 170)">
+      <rect x="4" y="10" width="108" height="160" rx="16" fill="#000" opacity="0.3"/>
+      <rect width="108" height="160" rx="16" fill="#d9ccaa"/>
+      <rect width="108" height="150" rx="16" fill="#f6eed8"/>
+      <text x="54" y="112">8</text>
+    </g>
+    <g transform="translate(316 170)">
+      <rect x="4" y="10" width="108" height="160" rx="16" fill="#000" opacity="0.3"/>
+      <rect width="108" height="160" rx="16" fill="#d9ccaa"/>
+      <rect width="108" height="150" rx="16" fill="#f6eed8"/>
+      <text x="54" y="112">9</text>
+    </g>
+  </g>
+</svg>
