@@ -21,7 +21,7 @@ import {
   type Seat,
 } from './rooms.ts';
 import { startMatch, applyMove, handOverToBot } from './match.ts';
-import { gameViewFor } from './views.ts';
+import { gameViewFor } from '../shared/views.ts';
 import { playBotTurn } from '../engine/bot.js';
 
 const BOT_DELAY_MS = 1000; // how long each bot "thinks", so people can follow along

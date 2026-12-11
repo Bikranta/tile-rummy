@@ -1,43 +1,35 @@
-// GameScreen.jsx — the screen while a game is being played.
-//   game    — the current game (App owns it)
-//   setGame — replaces it with the next game
+// GameScreen.jsx — the screen while a game is being played. It works the
+// same for solo and online games, because it never touches a game directly:
+//   view   — what this player can see (a GameView: see shared/protocol.ts)
+//   onPlay — called with the board you want; answers { ok } or { ok: false, reason }
+//   onDraw — called when you draw a tile
+// Solo passes functions that run the engine right here; online passes
+// functions that send your move to the server. The screen can't tell.
 
-import { useState, useEffect } from 'react';
-import { drawTile, playTurn } from '../engine/game.js';
+import { useState } from 'react';
 import { sortByColor, sortByNumber, orderSet } from '../engine/rack.js';
 import { syncSlots, fillSlots, moveTilesTo } from './slots.js';
 import { placeTiles, takeTiles, NEW_SET } from './draft.js';
-import { playBotTurn } from '../engine/bot.js';
 import { Tile } from './Tile.jsx';
 import { Opponent } from './Opponent.jsx';
-import { ME, sideOf } from './seats.js';
+import { sideOf } from './seats.js';
 
-const BOT_DELAY_MS = 1000; // how long each bot "thinks", so you can follow along
-
-export function GameScreen({ game, setGame }) {
-  // When it's a bot's turn: wait a moment, then let it play.
-  // useEffect runs AFTER React has drawn the screen — here, every time `game` changes.
-  useEffect(() => {
-    if (game.winner !== null || game.currentPlayer === ME) {
-      return; // not a bot's turn: nothing to do
-    }
-    const timer = setTimeout(() => setGame(playBotTurn(game)), BOT_DELAY_MS);
-    return () => clearTimeout(timer); // clean up if the screen goes away first
-  }, [game, setGame]);
-
+export function GameScreen({ view, onPlay, onDraw }) {
   // UI state — only your screen cares about these:
   const [savedSlots, setSlots] = useState([]); // where your tiles sit in your rack
   const [selected, setSelected] = useState([]); // ids of the tiles you picked up
   const [draft, setDraft] = useState(null); // the board you're building, or null if untouched
   const [message, setMessage] = useState(null); // why a play was rejected, or null
+  const [waiting, setWaiting] = useState(false); // sent a move, waiting for the answer
 
   // DERIVED values: calculated fresh on every redraw, never stored.
-  const myRack = game.players[ME].rack;
-  const board = draft ?? game.board; // `??` means: use draft, unless it's null
+  const me = view.mySeat;
+  const myRack = view.myRack;
+  const board = draft ?? view.board; // `??` means: use draft, unless it's null
   const onBoard = new Set(board.flat().map((tile) => tile.id));
   const inHand = myRack.filter((tile) => !onBoard.has(tile.id)); // not yet played
   const slots = syncSlots(inHand, savedSlots);
-  const myTurn = game.currentPlayer === ME && game.winner === null;
+  const myTurn = view.currentPlayer === me && view.winner === null && !waiting;
 
   // Finds a tile object by id, wherever it is (your rack or the board).
   function findTile(id) {
@@ -93,20 +85,25 @@ export function GameScreen({ game, setGame }) {
     setMessage(null);
   }
 
-  function handleDone() {
-    const result = playTurn(game, draft);
+  // `async` lets us WAIT for the answer with `await` — online, it has to
+  // travel to the server and back. (Solo answers at once; await is fine with that.)
+  async function handleDone() {
+    setWaiting(true);
+    const result = await onPlay(draft);
+    setWaiting(false);
     if (!result.ok) {
       setMessage(result.reason);
       return;
     }
-    setGame(result.game); // the bots' turns now happen in the useEffect above
     setDraft(null);
     setSelected([]);
     setMessage(null);
   }
 
-  function handleDraw() {
-    setGame(drawTile(game));
+  async function handleDraw() {
+    setWaiting(true);
+    await onDraw();
+    setWaiting(false);
     setSelected([]);
   }
 
@@ -115,18 +112,18 @@ export function GameScreen({ game, setGame }) {
   return (
     <main>
       <header className="status">
-        <span>Pool: {game.pool.length}</span>
+        <span>Pool: {view.poolCount}</span>
         <span>{myTurn ? 'Your turn' : ''}</span>
       </header>
 
       <div className="table">
-        {game.players.map((player, i) =>
-          i === ME ? null : (
+        {view.players.map((player, i) =>
+          i === me ? null : (
             <Opponent
               key={i}
               player={player}
-              side={sideOf(i, ME, game.players.length)}
-              active={i === game.currentPlayer}
+              side={sideOf(i, me, view.players.length)}
+              active={i === view.currentPlayer}
             />
           ),
         )}
@@ -183,8 +180,12 @@ export function GameScreen({ game, setGame }) {
             </button>
           ) : (
             <>
-              <button onClick={handleUndo}>Undo</button>
-              <button onClick={handleDone}>Done</button>
+              <button onClick={handleUndo} disabled={waiting}>
+                Undo
+              </button>
+              <button onClick={handleDone} disabled={waiting}>
+                Done
+              </button>
             </>
           )}
         </div>

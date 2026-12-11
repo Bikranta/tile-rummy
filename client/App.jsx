@@ -1,16 +1,12 @@
-// App.jsx — owns the game, and picks which screen to show.
-//
-// For SOLO games the screen is derived from the game — nothing else is stored:
-//   no game yet        → Lobby
-//   someone has won    → Game over
-//   otherwise          → the game itself
-// Playing with friends is a separate choice you make, so that one IS stored.
+// App.jsx — picks which screen to show.
+//   playing with friends   → FriendsRoom (the room, then the online game)
+//   a solo game chosen     → SoloGame (which shows the game, then game over)
+//   otherwise              → Lobby
+// The solo GAME itself now lives in SoloGame; App only remembers what you chose.
 
 import { useState } from 'react';
-import { createGame } from '../engine/game.js';
 import { Lobby } from './Lobby.jsx';
-import { GameScreen } from './GameScreen.jsx';
-import { GameOver } from './GameOver.jsx';
+import { SoloGame } from './SoloGame.jsx';
 import { FriendsRoom } from './FriendsRoom.jsx';
 import { socket } from './socket.js';
 
@@ -18,7 +14,8 @@ import { socket } from './socket.js';
 const INVITE_CODE = new URLSearchParams(window.location.search).get('room');
 
 export function App() {
-  const [game, setGame] = useState(null); // null = no game yet (in the lobby)
+  // The seats for a solo game you started, or null while in the lobby.
+  const [soloPlayers, setSoloPlayers] = useState(null);
   // The invite you arrived with; cleared when you go back, so it's used once.
   const [inviteCode, setInviteCode] = useState(INVITE_CODE);
   // An invite link takes you straight to the friends screen.
@@ -37,16 +34,15 @@ export function App() {
       />
     );
   }
-  if (game === null) {
+  if (soloPlayers !== null) {
     return (
-      <Lobby
-        onStart={(players) => setGame(createGame(players))}
-        onFriends={() => setWithFriends(true)}
+      <SoloGame
+        players={soloPlayers}
+        onPlayAgain={() => setSoloPlayers(null)}
       />
     );
   }
-  if (game.winner !== null) {
-    return <GameOver game={game} onPlayAgain={() => setGame(null)} />;
-  }
-  return <GameScreen game={game} setGame={setGame} />;
+  return (
+    <Lobby onStart={setSoloPlayers} onFriends={() => setWithFriends(true)} />
+  );
 }

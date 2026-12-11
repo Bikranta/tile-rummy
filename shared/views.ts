@@ -5,7 +5,7 @@
 // the screen never shows it, so secrets must never leave the server.
 
 import type { Game } from '../engine/types.ts';
-import type { GameView } from '../shared/protocol.ts';
+import type { GameView } from './protocol.ts';
 
 // The game as seen by the player in `seat`.
 export function gameViewFor(game: Game, seat: number): GameView {

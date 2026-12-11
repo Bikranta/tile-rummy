@@ -1,10 +1,12 @@
 // FriendsRoom.jsx — create a room (or join one from an invite link), share
-// the link, and set up the seats. Starting the game comes in step 6.
+// the link, set up the seats, then play the game online.
 //   inviteCode — the code from the link you opened, or null
 //   onBack     — go back to the solo lobby
 
 import { useState, useEffect } from 'react';
 import { socket } from './socket.js';
+import { GameScreen } from './GameScreen.jsx';
+import { GameOver } from './GameOver.jsx';
 
 // Remember your name on this phone, so you only type it once.
 const NAME_KEY = 'tile-rummy-name';
@@ -28,6 +30,7 @@ export function FriendsRoom({ inviteCode, onBack }) {
   const [room, setRoom] = useState(null); // the room you're in (from the server)
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [gameView, setGameView] = useState(null); // your view of the game, once it starts
 
   // Listen to the server while this screen is showing.
   useEffect(() => {
@@ -37,11 +40,30 @@ export function FriendsRoom({ inviteCode, onBack }) {
     }
     socket.on('room', setRoom);
     socket.on('kicked', handleKicked);
+    socket.on('game', setGameView);
     return () => {
       socket.off('room', setRoom);
       socket.off('kicked', handleKicked);
+      socket.off('game', setGameView);
     };
   }, []);
+
+  // Send a move to the server, and give back its answer when it arrives.
+  // A Promise is "an answer that will come later" — GameScreen awaits it.
+  function sendMove(move) {
+    return new Promise((resolve) => socket.emit('move', move, resolve));
+  }
+
+  // Online, a play is sent as tile IDS only — the server looks up the real
+  // tiles itself, so nobody can send made-up ones (see server/match.ts).
+  function handlePlay(board) {
+    const idBoard = board.map((set) => set.map((tile) => tile.id));
+    return sendMove({ type: 'play', board: idBoard });
+  }
+
+  function handleDraw() {
+    return sendMove({ type: 'draw' });
+  }
 
   // Host only: change a seat — asking first if that would remove a friend.
   function handleSeatChoice(seatIndex, choice) {
@@ -103,6 +125,17 @@ export function FriendsRoom({ inviteCode, onBack }) {
     );
   }
 
+  // The game has started: the same GameScreen as solo, wired to the server.
+  if (gameView !== null && gameView.winner === null) {
+    return (
+      <GameScreen view={gameView} onPlay={handlePlay} onDraw={handleDraw} />
+    );
+  }
+  if (gameView !== null) {
+    // "Play again" goes back to the room, where the host can start a new game.
+    return <GameOver view={gameView} onPlayAgain={() => setGameView(null)} />;
+  }
+
   // In a room: show the code, the link to share, and who's here.
   const link = `${window.location.origin}/?room=${room.code}`;
 
@@ -155,10 +188,18 @@ export function FriendsRoom({ inviteCode, onBack }) {
       </ol>
       <p className="hint">
         {room.startProblem ??
-          'Ready to start! (Starting the game comes in step 6.)'}
+          (room.amHost ? 'Ready to start!' : 'Waiting for the host to start…')}
       </p>
       <div className="buttons">
         <button onClick={handleBack}>Leave room</button>
+        {room.amHost && (
+          <button
+            onClick={() => socket.emit('startGame')}
+            disabled={room.startProblem !== null}
+          >
+            Start game
+          </button>
+        )}
       </div>
     </main>
   );

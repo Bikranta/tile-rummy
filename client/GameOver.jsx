@@ -1,10 +1,9 @@
 // GameOver.jsx — who won, everyone's score, and the tiles they were left holding.
-//   game        — the finished game (game.winner is set)
+//   view        — the finished game as you see it (every rack is revealed now)
 //   onPlayAgain — called when the player wants a new game
 
 import { finalScores } from '../engine/points.js';
 import { sortByColor } from '../engine/rack.js';
-import { ME } from './seats.js';
 import { Tile } from './Tile.jsx';
 
 // 56 → "+56", -14 → "-14", 0 → "0"
@@ -12,19 +11,23 @@ function withSign(score) {
   return score > 0 ? `+${score}` : `${score}`;
 }
 
-export function GameOver({ game, onPlayAgain }) {
-  const scores = finalScores(game);
-  const winner = game.players[game.winner];
+export function GameOver({ view, onPlayAgain }) {
+  // finalScores only needs each player's rack and the winner — and once the
+  // game is over, the view has both.
+  const scores = finalScores(view);
+  const winner = view.players[view.winner];
 
   return (
     <main className="lobby">
-      <h1>{game.winner === ME ? 'You won! 🎉' : `${winner.name} won`}</h1>
+      <h1>
+        {view.winner === view.mySeat ? 'You won! 🎉' : `${winner.name} won`}
+      </h1>
 
       <div className="results">
-        {game.players.map((player, i) => (
+        {view.players.map((player, i) => (
           <div
             key={i}
-            className={`result${i === game.winner ? ' winner' : ''}`}
+            className={`result${i === view.winner ? ' winner' : ''}`}
           >
             <div className="result-header">
               <span>{player.name}</span>
