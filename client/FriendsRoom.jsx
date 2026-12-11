@@ -8,6 +8,8 @@ import { socket } from './socket.js';
 import { GameScreen } from './GameScreen.jsx';
 import { GameOver } from './GameOver.jsx';
 import { loadSession, saveSession, clearSession } from './session.js';
+import { ConnectionBanner } from './ConnectionBanner.jsx';
+import { useConnection } from './useConnection.js';
 
 // Remember your name on this phone, so you only type it once.
 const NAME_KEY = 'tile-rummy-name';
@@ -32,6 +34,7 @@ export function FriendsRoom({ inviteCode, onBack }) {
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
   const [gameView, setGameView] = useState(null); // your view of the game, once it starts
+  const { connected } = useConnection();
 
   // Listen to the server while this screen is showing.
   useEffect(() => {
@@ -132,6 +135,7 @@ export function FriendsRoom({ inviteCode, onBack }) {
     return (
       <main className="lobby">
         <h1>Play with friends</h1>
+        <ConnectionBanner />
         <p>
           {inviteCode
             ? `You're invited to room ${inviteCode}`
@@ -151,7 +155,10 @@ export function FriendsRoom({ inviteCode, onBack }) {
         {error && <p className="message">{error}</p>}
         <div className="buttons">
           <button onClick={handleBack}>Back</button>
-          <button onClick={handleEnter} disabled={name.trim() === ''}>
+          <button
+            onClick={handleEnter}
+            disabled={name.trim() === '' || !connected}
+          >
             {inviteCode ? 'Join room' : 'Create room'}
           </button>
         </div>
@@ -162,7 +169,10 @@ export function FriendsRoom({ inviteCode, onBack }) {
   // The game has started: the same GameScreen as solo, wired to the server.
   if (gameView !== null && gameView.winner === null) {
     return (
-      <GameScreen view={gameView} onPlay={handlePlay} onDraw={handleDraw} />
+      <>
+        <ConnectionBanner playing />
+        <GameScreen view={gameView} onPlay={handlePlay} onDraw={handleDraw} />
+      </>
     );
   }
   if (gameView !== null) {
@@ -186,6 +196,7 @@ export function FriendsRoom({ inviteCode, onBack }) {
   return (
     <main className="lobby">
       <h1>Room {room.code}</h1>
+      <ConnectionBanner />
       <p className="hint">{link}</p>
       <div className="buttons">
         <button onClick={handleShare}>

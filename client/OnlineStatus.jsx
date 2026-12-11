@@ -1,29 +1,23 @@
-// OnlineStatus.jsx — shows whether the game server is reachable, and how many are online.
+// OnlineStatus.jsx — in the lobby: how the connection is doing, and how many are online.
 
 import { useState, useEffect } from 'react';
 import { socket } from './socket.js';
+import { useConnection } from './useConnection.js';
+import { ConnectionBanner } from './ConnectionBanner.jsx';
 
 export function OnlineStatus() {
-  const [online, setOnline] = useState(null); // null = not connected
+  const { connected } = useConnection();
+  const [online, setOnline] = useState(null); // how many are online, once we know
 
   useEffect(() => {
     if (socket === null) return;
-    const showCount = (count) => setOnline(count);
-    const showOffline = () => setOnline(null);
-    socket.on('online', showCount);
-    socket.on('disconnect', showOffline);
+    socket.on('online', setOnline);
     // Clean up: stop LISTENING when this leaves the screen. (Don't hang up —
     // the connection is shared with other screens.)
-    return () => {
-      socket.off('online', showCount);
-      socket.off('disconnect', showOffline);
-    };
+    return () => socket.off('online', setOnline);
   }, []);
 
   if (socket === null) return null;
-  return (
-    <p className="hint">
-      {online === null ? '⚪ Server: not connected' : `🟢 ${online} online`}
-    </p>
-  );
+  if (!connected) return <ConnectionBanner />;
+  return <p className="hint">🟢 {online ?? '…'} online</p>;
 }

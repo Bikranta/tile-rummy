@@ -11,6 +11,7 @@ import { GameScreen } from './GameScreen.jsx';
 import { GameOver } from './GameOver.jsx';
 import { SoloGame } from './SoloGame.jsx';
 import { Lobby } from './Lobby.jsx';
+import { ConnectionBanner } from './ConnectionBanner.jsx';
 
 const players = [
   { name: 'You', type: 'human' },
@@ -49,5 +50,17 @@ describe('screens draw without crashing', () => {
     const view = gameViewFor({ ...game, winner: 1 }, 0);
     const html = renderToString(<GameOver view={view} onPlayAgain={nothing} />);
     expect(html).toContain('Bot 1 won');
+  });
+});
+
+describe('connection messages', () => {
+  test('say "Connecting…" at first, not an error', () => {
+    const html = renderToString(<ConnectionBanner />);
+    expect(html).toContain('Connecting');
+  });
+
+  test('during a game, a drop says your seat is saved', () => {
+    const html = renderToString(<ConnectionBanner playing />);
+    expect(html).toContain('reconnecting');
   });
 });

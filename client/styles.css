@@ -367,3 +367,19 @@ button {
   opacity: 1;
   box-shadow: 0 0 0 2px #ffd54f;
 }
+
+/* Connection messages ("Waking up the game server…", "Reconnecting…") */
+.banner-note {
+  background: rgba(0, 0, 0, 0.3);
+  border-left: 4px solid #ffd54f;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 8px auto;
+  max-width: 420px;
+  text-align: left;
+}
+
+.banner-note.quiet {
+  border-left-color: transparent;
+  opacity: 0.7;
+}
