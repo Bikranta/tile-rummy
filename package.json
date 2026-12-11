@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "typecheck": "tsc",
     "server": "node --watch server/index.ts",
-    "start": "node server/index.ts"
+    "start": "node server/index.ts",
+    "bench": "node scripts/bench.ts"
   },
   "keywords": [],
   "author": "Bikranta",

@@ -1,7 +1,10 @@
-// bot.js — a simple rule-based computer player.
-// Each turn it: finds runs and groups in its rack, plays them (if they make a
-// big enough first meld), adds single tiles to sets on the table, or draws.
-// It doesn't rearrange the table or use jokers yet — that's for a smarter bot later.
+// bot.js — rule-based computer players.
+//   basicChooseBoard — the FIRST bot, frozen: the baseline every new idea must beat.
+//                      It plays runs/groups from its rack (no jokers), adds single
+//                      tiles to sets on the table, or draws.
+//   chooseBoard      — the bot the game uses; we improve this one step by step,
+//                      and measure each change with `npm run bench`.
+//                      Step 2: it uses jokers to complete pairs.
 
 import { COLORS } from './tiles.ts';
 import { MIN_SET_SIZE, MAX_NUMBER, isValidSet } from './sets.js';
@@ -68,10 +71,11 @@ function pickSets(rack) {
   return picked;
 }
 
-// The board the current (bot) player wants to end its turn with, or null to draw.
-export function chooseBoard(game) {
+// Given the sets a bot picked from its rack, the board it ends its turn with
+// (or null to draw). Shared by every bot, so they differ only in how they
+// PICK sets — which keeps the benchmark comparison fair.
+function boardFromSets(game, sets) {
   const player = game.players[game.currentPlayer];
-  const sets = pickSets(player.rack);
 
   if (!player.hasMelded) {
     // First meld: only new sets from its own rack, worth 30 or more.
@@ -92,9 +96,55 @@ export function chooseBoard(game) {
   return changed ? board : null;
 }
 
+// The FIRST bot (frozen — it's the yardstick): natural runs and groups only.
+export function basicChooseBoard(game) {
+  const rack = game.players[game.currentPlayer].rack;
+  return boardFromSets(game, pickSets(rack));
+}
+
+// Can one joker turn these two tiles into a set?
+//   a run:   same color, numbers 1 or 2 apart  (5 6 ★  or  5 ★ 7)
+//   a group: same number, different colors     (🔴7 🔵7 ★)
+export function jokerCompletes(a, b) {
+  const run = ???; // hint: same color, different numbers, at most 2 apart (Math.abs helps)
+  const group = a.number === b.number && a.color !== b.color;
+  return run || group;
+}
+
+// Natural sets first; then each joker completes a pair of leftover tiles.
+// (Strategy A: use a joker as soon as it can complete any set.)
+export function pickSetsWithJokers(rack) {
+  const realTiles = rack.filter((tile) => !tile.joker);
+  const jokers = rack.filter((tile) => tile.joker);
+  const sets = pickSets(realTiles);
+  const used = new Set(sets.flat().map((tile) => tile.id));
+
+  for (const joker of jokers) {
+    const left = realTiles.filter((tile) => !used.has(tile.id));
+    let pair = null;
+    for (let i = 0; i < left.length && pair === null; i++) {
+      for (let j = i + 1; j < left.length && pair === null; j++) {
+        if (jokerCompletes(left[i], left[j])) pair = [left[i], left[j]];
+      }
+    }
+    if (pair === null) break; // nothing for this joker (or the next) to complete
+    const set = [...pair, joker];
+    sets.push(set);
+    set.forEach((tile) => used.add(tile.id));
+  }
+  return sets;
+}
+
+// The bot the game uses: like the first bot, but it uses its jokers.
+export function chooseBoard(game) {
+  const rack = game.players[game.currentPlayer].rack;
+  return boardFromSets(game, pickSetsWithJokers(rack));
+}
+
 // One whole bot turn: play if it can, otherwise draw. Always returns the next game.
-export function playBotTurn(game) {
-  const board = chooseBoard(game);
+//   choose — which strategy decides the move (the benchmark races two of them)
+export function playBotTurn(game, choose = chooseBoard) {
+  const board = choose(game);
   if (board !== null) {
     const result = playTurn(game, board);
     if (result.ok) {

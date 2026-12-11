@@ -25,5 +25,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["engine", "client", "server", "shared"]
+  "include": ["engine", "client", "server", "shared", "scripts"]
 }
