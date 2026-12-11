@@ -1,6 +1,15 @@
 import { describe, test, expect } from 'vitest';
-import { findGroups, findRuns, chooseBoard, playBotTurn } from './bot.js';
+import {
+  findGroups,
+  findRuns,
+  chooseBoard,
+  basicChooseBoard,
+  playBotTurn,
+  jokerCompletes,
+  pickSetsWithJokers,
+} from './bot.js';
 import { tile, joker } from './testHelpers.js';
+import { isValidSet } from './sets.js';
 
 const r7 = tile('red', 7, 1);
 const r7b = tile('red', 7, 2); // the second red 7
@@ -91,5 +100,45 @@ describe('playBotTurn', () => {
     const next = playBotTurn(game);
     expect(next.players[0].rack).toEqual([r2, k13]);
     expect(next.currentPlayer).toBe(1);
+  });
+});
+
+describe('jokers', () => {
+  const r5 = tile('red', 5, 31);
+  const r6 = tile('red', 6, 32);
+  const r8 = tile('red', 8, 33);
+  const r9 = tile('red', 9, 34);
+  const j = joker(104);
+
+  test('a joker completes two tiles in a row, or with one gap', () => {
+    expect(jokerCompletes(r5, r6)).toBe(true); // 5 6 ★
+    expect(jokerCompletes(r6, r8)).toBe(true); // 6 ★ 8
+  });
+
+  test('a joker completes two colors of the same number', () => {
+    expect(jokerCompletes(r7, b7)).toBe(true); // 🔴7 🔵7 ★
+  });
+
+  test('one joker cannot bridge a bigger gap, a copy, or different colors', () => {
+    expect(jokerCompletes(r5, r8)).toBe(false); // 5 _ _ 8 needs 2 jokers
+    expect(jokerCompletes(r7, r7b)).toBe(false); // the same tile twice
+    expect(jokerCompletes(r5, b10)).toBe(false);
+  });
+
+  test('uses a joker to complete a pair', () => {
+    expect(pickSetsWithJokers([r5, r6, j, b10])).toEqual([[r5, r6, j]]);
+  });
+
+  test('can make a first meld that needs a joker — the first bot cannot', () => {
+    const game = botGame({ rack: [b11, b12, j, r2] }); // 11 12 ★ = 11+12+13 = 36 (a joker counts high)
+    expect(chooseBoard(game)).toEqual([[b11, b12, j]]);
+    expect(basicChooseBoard(game)).toBe(null);
+  });
+
+  test('every set it makes is valid', () => {
+    const rack = [r5, r6, r8, r9, b7, r7, j, joker(105)];
+    for (const set of pickSetsWithJokers(rack)) {
+      expect(isValidSet(set)).toBe(true);
+    }
   });
 });

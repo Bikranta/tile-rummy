@@ -106,7 +106,10 @@ export function basicChooseBoard(game) {
 //   a run:   same color, numbers 1 or 2 apart  (5 6 ★  or  5 ★ 7)
 //   a group: same number, different colors     (🔴7 🔵7 ★)
 export function jokerCompletes(a, b) {
-  const run = ???; // hint: same color, different numbers, at most 2 apart (Math.abs helps)
+  const run =
+    a.color === b.color &&
+    Math.abs(a.number - b.number) <= 2 &&
+    a.number !== b.number;
   const group = a.number === b.number && a.color !== b.color;
   return run || group;
 }
