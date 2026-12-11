@@ -2,29 +2,32 @@
 // Run it with `npm run server` (Node runs this .ts file directly).
 
 import { createServer } from 'node:http';
-import { Server, type Socket } from 'socket.io';
+import { randomUUID } from 'node:crypto';
+import { Server } from 'socket.io';
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
-  RoomView,
-  SeatView,
-  Reply,
 } from '../shared/protocol.ts';
 import {
   createRoom,
   joinRoom,
   leaveRoom,
+  markAway,
+  rejoin,
+  roomViewFor,
   setSeat,
   seatOf,
   startProblem,
   type Room,
-  type Seat,
 } from './rooms.ts';
 import { startMatch, applyMove, handOverToBot } from './match.ts';
 import { gameViewFor } from '../shared/views.ts';
 import { playBotTurn } from '../engine/bot.js';
 
 const BOT_DELAY_MS = 1000; // how long each bot "thinks", so people can follow along
+// How long a seat waits for someone whose connection dropped. (Tests can
+// shorten it with the GRACE_MS environment variable.)
+const GRACE_MS = Number(process.env.GRACE_MS ?? 60_000);
 
 // Settings come from ENVIRONMENT VARIABLES when deployed, with defaults for
 // your computer. (The host will tell us which port to use; locally it's 3001.)
@@ -45,31 +48,12 @@ const rooms = new Map<string, Room>();
 // The waiting bot turn in each room, so it can be cancelled if needed.
 const botTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-// What a phone may know about one seat: a person's name, never their id.
-function seatView(room: Room, seat: Seat): SeatView {
-  if (seat.kind === 'human') {
-    return { kind: 'human', name: seat.name, isHost: seat.id === room.hostId };
-  }
-  return { kind: seat.kind };
-}
-
-// The room as ONE particular member sees it.
-function viewFor(room: Room, memberId: string): RoomView {
-  return {
-    code: room.code,
-    seats: room.seats.map((seat) => seatView(room, seat)),
-    mySeat: seatOf(room, memberId),
-    amHost: memberId === room.hostId,
-    startProblem: startProblem(room),
-  };
-}
-
 // Send every person in the room their own up-to-date view.
 // (io.to(id) reaches one connection: each socket is reachable by its own id.)
 function sendRoom(room: Room) {
   for (const seat of room.seats) {
     if (seat.kind === 'human') {
-      io.to(seat.id).emit('room', viewFor(room, seat.id));
+      io.to(seat.id).emit('room', roomViewFor(room, seat.id));
     }
   }
 }
@@ -86,16 +70,27 @@ function sendGame(room: Room) {
   });
 }
 
-// If it's a bot's turn, let it play after a short pause — then check again,
+// Should a bot make the current move? Yes for a bot's seat — and also for a
+// person whose connection dropped, so nobody waits for them. (When they come
+// back, they play their own turns again.)
+function botShouldPlay(room: Room): boolean {
+  const match = room.match;
+  if (match === null || match.game.winner !== null) return false;
+  const player = match.game.currentPlayer;
+  if (match.game.players[player].type === 'ai') return true;
+  const seat = room.seats[match.seatOfPlayer[player]];
+  return seat.kind === 'human' && !seat.connected;
+}
+
+// If a bot should move, let it play after a short pause — then check again,
 // since the next player might be a bot too.
 function scheduleBots(room: Room) {
   clearTimeout(botTimers.get(room.code)); // never two waiting bot turns at once
-  const match = room.match;
-  if (match === null || match.game.winner !== null) return;
-  if (match.game.players[match.game.currentPlayer].type !== 'ai') return;
+  if (!botShouldPlay(room)) return;
 
   const timer = setTimeout(() => {
-    match.game = playBotTurn(match.game);
+    if (room.match === null || !botShouldPlay(room)) return; // someone came back
+    room.match.game = playBotTurn(room.match.game);
     sendGame(room);
     scheduleBots(room);
   }, BOT_DELAY_MS);
@@ -112,13 +107,14 @@ function cleanName(name: unknown): string {
 
 // A tampered phone might not send a reply function at all — and calling
 // something that isn't a function would crash the server for EVERYONE.
-function safeReply(reply: unknown): (result: Reply) => void {
+// (<Result> makes this work for any kind of reply.)
+function safeReply<Result>(reply: unknown): (result: Result) => void {
   return typeof reply === 'function'
-    ? (reply as (result: Reply) => void)
+    ? (reply as (result: Result) => void)
     : () => {};
 }
 
-// The room this phone is sitting in, if any.
+// The room this connection is sitting in, if any.
 function roomOf(socketId: string): Room | undefined {
   for (const room of rooms.values()) {
     if (seatOf(room, socketId) !== -1) return room;
@@ -126,21 +122,19 @@ function roomOf(socketId: string): Room | undefined {
   return undefined;
 }
 
-// Take this phone out of its room (if any), and tell whoever is still there.
+// Someone leaves for good: they tapped Leave, or never came back in time.
 // In the middle of a game, a bot takes over their seat.
-function leaveCurrentRoom(
-  socket: Socket<ClientToServerEvents, ServerToClientEvents>,
-) {
-  const room = roomOf(socket.id);
-  if (room === undefined) return;
+function leaveForGood(memberId: string) {
+  const room = roomOf(memberId);
+  if (room === undefined) return; // not here (e.g. they came back with a new id)
 
   const match = room.match;
   if (match !== null && match.game.winner === null) {
-    const player = match.seatOfPlayer.indexOf(seatOf(room, socket.id));
+    const player = match.seatOfPlayer.indexOf(seatOf(room, memberId));
     match.game = handOverToBot(match.game, player);
   }
 
-  leaveRoom(rooms, socket.id);
+  leaveRoom(rooms, memberId);
   if (!rooms.has(room.code)) {
     clearTimeout(botTimers.get(room.code)); // the room closed: no more bot turns
     botTimers.delete(room.code);
@@ -157,9 +151,14 @@ io.on('connection', (socket) => {
 
   socket.on('createRoom', (name, untrustedReply) => {
     const reply = safeReply(untrustedReply);
-    leaveCurrentRoom(socket); // you can only be in one room at a time
-    const room = createRoom(rooms, { id: socket.id, name: cleanName(name) });
-    reply({ ok: true });
+    leaveForGood(socket.id); // you can only be in one room at a time
+    const token = randomUUID(); // a long random secret: practically unguessable
+    const room = createRoom(rooms, {
+      id: socket.id,
+      name: cleanName(name),
+      token,
+    });
+    reply({ ok: true, code: room.code, token });
     sendRoom(room);
     console.log(`room ${room.code} created`);
   });
@@ -167,17 +166,34 @@ io.on('connection', (socket) => {
   socket.on('joinRoom', (code, name, untrustedReply) => {
     const reply = safeReply(untrustedReply);
     if (typeof code !== 'string') return; // never trust the client
-    leaveCurrentRoom(socket);
+    leaveForGood(socket.id);
+    const token = randomUUID();
     const result = joinRoom(rooms, code, {
       id: socket.id,
       name: cleanName(name),
+      token,
     });
     if (!result.ok) {
       reply(result);
       return;
     }
-    reply({ ok: true });
+    reply({ ok: true, code: result.room.code, token });
     sendRoom(result.room);
+  });
+
+  // "I'm back": a new connection shows its secret token to reclaim its seat.
+  socket.on('rejoin', (code, token, untrustedReply) => {
+    const reply = safeReply(untrustedReply);
+    const room = rejoin(rooms, code, token, socket.id);
+    if (room === null) {
+      reply({ ok: false, reason: 'Your seat is no longer available.' });
+      return;
+    }
+    reply({ ok: true });
+    sendRoom(room); // everyone sees you're back
+    sendGame(room); // and you get your rack back
+    scheduleBots(room); // cancels a bot about to play your turn
+    console.log(`room ${room.code}: someone came back`);
   });
 
   socket.on('setSeat', (seat, choice) => {
@@ -220,11 +236,19 @@ io.on('connection', (socket) => {
     scheduleBots(room);
   });
 
-  socket.on('leaveRoom', () => leaveCurrentRoom(socket));
+  // Tapping "Leave" means it: you're out right away.
+  socket.on('leaveRoom', () => leaveForGood(socket.id));
 
+  // A dropped connection might just be a refresh or a tunnel: keep the seat
+  // for a while. If they come back, `rejoin` gives the seat a NEW id — so
+  // when this timer fires, leaveForGood(old id) finds nobody, and does nothing.
   socket.on('disconnect', () => {
-    leaveCurrentRoom(socket);
     io.emit('online', io.sockets.sockets.size);
+    const room = markAway(rooms, socket.id);
+    if (room === null) return;
+    sendRoom(room); // others see "away"
+    scheduleBots(room); // if it's their turn, a bot covers for them
+    setTimeout(() => leaveForGood(socket.id), GRACE_MS);
   });
 });
 

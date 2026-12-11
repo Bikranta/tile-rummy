@@ -52,10 +52,16 @@ describe('startMatch', () => {
       code: 'AAAA',
       hostId: 'a',
       seats: [
-        { kind: 'human', id: 'a', name: 'Bikranta' },
+        {
+          kind: 'human',
+          id: 'a',
+          name: 'Bikranta',
+          token: 'x',
+          connected: true,
+        },
         { kind: 'off' },
         { kind: 'ai' },
-        { kind: 'human', id: 'b', name: 'Sam' },
+        { kind: 'human', id: 'b', name: 'Sam', token: 'y', connected: true },
       ],
       match: null,
     };

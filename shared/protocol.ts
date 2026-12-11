@@ -5,10 +5,11 @@
 
 import type { Tile, Board } from '../engine/types.ts';
 
-// One seat, as a phone sees it. Only a person's NAME is shared —
-// never their connection id, which is the server's business.
+// One seat, as a phone sees it. Only a person's NAME is shared — never
+// their connection id or secret token, which are the server's business.
+// `away` means their connection dropped and the seat is waiting for them.
 export type SeatView =
-  | { kind: 'human'; name: string; isHost: boolean }
+  | { kind: 'human'; name: string; isHost: boolean; away: boolean }
   | { kind: 'invite' }
   | { kind: 'ai' }
   | { kind: 'off' };
@@ -53,6 +54,11 @@ export type Move = { type: 'draw' } | { type: 'play'; board: number[][] };
 // (The room itself arrives separately, in a `room` message.)
 export type Reply = { ok: true } | { ok: false; reason: string };
 
+// The answer to "create a room" or "join a room" also carries YOUR seat's
+// secret token — keep it to come back after a refresh or lost signal.
+export type EnterReply =
+  { ok: true; code: string; token: string } | { ok: false; reason: string };
+
 // Messages the SERVER sends to phones.
 export interface ServerToClientEvents {
   // How many phones are connected right now.
@@ -69,12 +75,14 @@ export interface ServerToClientEvents {
 // callback: the server calls it to answer (Socket.IO calls this an
 // "acknowledgement" — a request and its reply, over the same connection).
 export interface ClientToServerEvents {
-  createRoom: (name: string, reply: (result: Reply) => void) => void;
+  createRoom: (name: string, reply: (result: EnterReply) => void) => void;
   joinRoom: (
     code: string,
     name: string,
-    reply: (result: Reply) => void,
+    reply: (result: EnterReply) => void,
   ) => void;
+  // "I'm back": reclaim your seat with the token you were given.
+  rejoin: (code: string, token: string, reply: (result: Reply) => void) => void;
   leaveRoom: () => void;
   // Host only: make a seat Invite, AI or Off.
   setSeat: (seat: number, choice: 'invite' | 'ai' | 'off') => void;

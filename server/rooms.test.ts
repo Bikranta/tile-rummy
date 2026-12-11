@@ -7,6 +7,9 @@ import {
   leaveRoom,
   setSeat,
   startProblem,
+  markAway,
+  rejoin,
+  roomViewFor,
   CODE_ALPHABET,
   CODE_LENGTH,
   type Room,
@@ -19,8 +22,8 @@ function fakeRandom(...values: number[]) {
   return () => values[i++ % values.length];
 }
 
-const you = { id: 'socket-1', name: 'Bikranta' };
-const sam = { id: 'socket-2', name: 'Sam' };
+const you = { id: 'socket-1', name: 'Bikranta', token: 'secret-you' };
+const sam = { id: 'socket-2', name: 'Sam', token: 'secret-sam' };
 
 describe('makeCode', () => {
   test(`is ${CODE_LENGTH} characters from the alphabet`, () => {
@@ -66,7 +69,7 @@ describe('rooms and seats', () => {
     expect(room.code).toBe('AAAA');
     expect(room.hostId).toBe(you.id);
     expect(room.seats).toEqual([
-      { kind: 'human', ...you },
+      { kind: 'human', ...you, connected: true },
       { kind: 'invite' },
       { kind: 'off' },
       { kind: 'off' },
@@ -77,7 +80,7 @@ describe('rooms and seats', () => {
   test('a friend takes the first invited seat, with the code typed in any case', () => {
     const { rooms, room } = newRoom();
     expect(joinRoom(rooms, ' aaaa ', sam).ok).toBe(true);
-    expect(room.seats[1]).toEqual({ kind: 'human', ...sam });
+    expect(room.seats[1]).toEqual({ kind: 'human', ...sam, connected: true });
   });
 
   test('joining a code that does not exist explains why', () => {
@@ -88,7 +91,11 @@ describe('rooms and seats', () => {
   test('nobody can join when no seat is waiting for a friend', () => {
     const { rooms } = newRoom();
     joinRoom(rooms, 'AAAA', sam); // takes the only invited seat
-    const result = joinRoom(rooms, 'AAAA', { id: 'socket-3', name: 'Eve' });
+    const result = joinRoom(rooms, 'AAAA', {
+      id: 'socket-3',
+      name: 'Eve',
+      token: 'secret-eve',
+    });
     expect(result).toEqual({
       ok: false,
       reason: 'No open seats in that room.',
@@ -201,6 +208,76 @@ describe('seats during a game', () => {
     expect(setSeat(room, you.id, 2, 'ai')).toEqual({
       ok: false,
       reason: "Seats can't change during a game.",
+    });
+  });
+});
+
+describe('coming back after a dropped connection', () => {
+  test('a dropped connection keeps the seat, marked away', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    expect(markAway(rooms, sam.id)).toBe(room);
+    expect(room.seats[1]).toEqual({ kind: 'human', ...sam, connected: false });
+  });
+
+  test('the right token gets your seat back, on your NEW connection', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    markAway(rooms, sam.id);
+    expect(rejoin(rooms, 'AAAA', 'secret-sam', 'socket-new')).toBe(room);
+    expect(room.seats[1]).toEqual({
+      kind: 'human',
+      ...sam,
+      id: 'socket-new',
+      connected: true,
+    });
+  });
+
+  test('the host is still the host after coming back', () => {
+    const { rooms, room } = newRoom();
+    markAway(rooms, you.id);
+    rejoin(rooms, 'AAAA', 'secret-you', 'socket-new');
+    expect(room.hostId).toBe('socket-new');
+  });
+
+  test('a wrong or missing token gets nothing', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    expect(rejoin(rooms, 'AAAA', 'guess', 'socket-evil')).toBe(null);
+    expect(rejoin(rooms, 'AAAA', undefined, 'socket-evil')).toBe(null);
+    expect(rejoin(rooms, 'ZZZZ', 'secret-sam', 'socket-evil')).toBe(null);
+    expect(room.seats[1]).toEqual({ kind: 'human', ...sam, connected: true });
+  });
+
+  test("once you're back, the old connection's leave timer does nothing", () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    markAway(rooms, sam.id);
+    rejoin(rooms, 'AAAA', 'secret-sam', 'socket-new');
+    expect(leaveRoom(rooms, sam.id)).toBe(null); // the OLD id is nobody now
+    expect(room.seats[1].kind).toBe('human');
+  });
+});
+
+describe('roomViewFor', () => {
+  test('LEAK TEST: no connection ids or secret tokens in anyone’s view', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    const sent = JSON.stringify(roomViewFor(room, sam.id));
+    for (const secret of [you.id, you.token, sam.id, sam.token]) {
+      expect(sent).not.toContain(secret);
+    }
+  });
+
+  test('shows who is away', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    markAway(rooms, sam.id);
+    expect(roomViewFor(room, you.id).seats[1]).toEqual({
+      kind: 'human',
+      name: 'Sam',
+      isHost: false,
+      away: true,
     });
   });
 });

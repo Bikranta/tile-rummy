@@ -5,17 +5,28 @@
 
 import { MIN_PLAYERS, MAX_PLAYERS } from '../engine/game.js';
 import type { Match } from './match.ts';
+import type { RoomView, SeatView } from '../shared/protocol.ts';
 
 // No 0/O or 1/I/L: they look alike on screen and sound alike read aloud.
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 4;
 
-// Someone connected to the server. `id` is their connection (socket) id.
-export type Member = { id: string; name: string };
+// Someone in a room.
+//   id    — their CURRENT connection (socket) id; a new one after reconnecting
+//   token — their secret, unguessable "login" for this seat: it's how they
+//           prove it's them when they come back with a new connection.
+//           Never shown to anyone else.
+export type Member = { id: string; name: string; token: string };
 
 // What a seat can be. Only a 'human' seat has someone in it.
 export type Seat =
-  | { kind: 'human'; id: string; name: string } // a connected person
+  | {
+      kind: 'human';
+      id: string;
+      name: string;
+      token: string;
+      connected: boolean;
+    }
   | { kind: 'invite' } // waiting for a friend to join
   | { kind: 'ai' } // a bot will play here
   | { kind: 'off' }; // nobody plays here
@@ -68,7 +79,10 @@ export function createRoom(
   random: () => number = Math.random,
 ): Room {
   const code = uniqueCode((c) => rooms.has(c), random);
-  const seats: Seat[] = [{ kind: 'human', ...host }, { kind: 'invite' }];
+  const seats: Seat[] = [
+    { kind: 'human', ...host, connected: true },
+    { kind: 'invite' },
+  ];
   while (seats.length < MAX_PLAYERS) {
     seats.push({ kind: 'off' });
   }
@@ -95,7 +109,7 @@ export function joinRoom(
   if (open === -1) {
     return { ok: false, reason: 'No open seats in that room.' };
   }
-  room.seats[open] = { kind: 'human', ...member };
+  room.seats[open] = { kind: 'human', ...member, connected: true };
   return { ok: true, room: room };
 }
 
@@ -177,4 +191,71 @@ export function startProblem(room: Room): string | null {
     return `A game needs at least ${MIN_PLAYERS} players.`;
   }
   return null;
+}
+
+// This member's connection dropped. Their seat waits for them (for a
+// while — the server decides how long). Returns their room, or null.
+export function markAway(
+  rooms: Map<string, Room>,
+  memberId: string,
+): Room | null {
+  for (const room of rooms.values()) {
+    const seat = room.seats[seatOf(room, memberId)];
+    if (seat?.kind === 'human') {
+      seat.connected = false;
+      return room;
+    }
+  }
+  return null;
+}
+
+// Someone came back with a NEW connection and their secret token. If the
+// token matches a seat in that room, the seat is theirs again: it now
+// belongs to the new connection. Returns the room, or null if no match.
+export function rejoin(
+  rooms: Map<string, Room>,
+  code: unknown,
+  token: unknown,
+  newId: string,
+): Room | null {
+  if (typeof code !== 'string' || typeof token !== 'string') return null;
+  const room = rooms.get(code);
+  if (room === undefined) return null;
+
+  for (const seat of room.seats) {
+    if (seat.kind === 'human' && seat.token === token) {
+      if (room.hostId === seat.id) {
+        room.hostId = newId; // the host is still the host
+      }
+      seat.id = newId;
+      seat.connected = true;
+      return room;
+    }
+  }
+  return null;
+}
+
+// What a phone may know about one seat: a person's NAME and whether they're
+// here — never their connection id or their secret token.
+function seatView(room: Room, seat: Seat): SeatView {
+  if (seat.kind === 'human') {
+    return {
+      kind: 'human',
+      name: seat.name,
+      isHost: seat.id === room.hostId,
+      away: !seat.connected,
+    };
+  }
+  return { kind: seat.kind };
+}
+
+// The room as ONE particular member sees it.
+export function roomViewFor(room: Room, memberId: string): RoomView {
+  return {
+    code: room.code,
+    seats: room.seats.map((seat) => seatView(room, seat)),
+    mySeat: seatOf(room, memberId),
+    amHost: memberId === room.hostId,
+    startProblem: startProblem(room),
+  };
 }

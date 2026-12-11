@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react';
 import { socket } from './socket.js';
 import { GameScreen } from './GameScreen.jsx';
 import { GameOver } from './GameOver.jsx';
+import { loadSession, saveSession, clearSession } from './session.js';
 
 // Remember your name on this phone, so you only type it once.
 const NAME_KEY = 'tile-rummy-name';
@@ -35,16 +36,37 @@ export function FriendsRoom({ inviteCode, onBack }) {
   // Listen to the server while this screen is showing.
   useEffect(() => {
     function handleKicked() {
+      clearSession();
       setRoom(null);
+      setGameView(null);
       setError('The host removed you from the room.');
     }
+
+    // Every time we (re)connect — after a refresh, or when the signal comes
+    // back — show our token, if we have one, to get our seat back.
+    function tryRejoin() {
+      const session = loadSession();
+      if (session === null) return;
+      socket.emit('rejoin', session.code, session.token, (result) => {
+        if (!result.ok) {
+          clearSession();
+          setRoom(null);
+          setGameView(null);
+          setError(result.reason);
+        }
+      });
+    }
+
     socket.on('room', setRoom);
     socket.on('kicked', handleKicked);
     socket.on('game', setGameView);
+    socket.on('connect', tryRejoin);
+    if (socket.connected) tryRejoin(); // already connected when this screen opened
     return () => {
       socket.off('room', setRoom);
       socket.off('kicked', handleKicked);
       socket.off('game', setGameView);
+      socket.off('connect', tryRejoin);
     };
   }, []);
 
@@ -78,8 +100,15 @@ export function FriendsRoom({ inviteCode, onBack }) {
     socket.emit('setSeat', seatIndex, choice);
   }
 
+  // The answer to creating or joining a room. If it worked, it carries this
+  // seat's secret token: keep it, so a refresh doesn't cost you your seat.
   function handleReply(result) {
-    setError(result.ok ? null : result.reason);
+    if (result.ok) {
+      saveSession(result.code, result.token);
+      setError(null);
+    } else {
+      setError(result.reason);
+    }
   }
 
   function handleEnter() {
@@ -92,6 +121,7 @@ export function FriendsRoom({ inviteCode, onBack }) {
   }
 
   function handleBack() {
+    clearSession(); // leaving on purpose: don't come back to this seat
     socket.emit('leaveRoom');
     window.history.replaceState(null, '', '/'); // forget the ?room=… in the address bar
     onBack();
@@ -141,11 +171,8 @@ export function FriendsRoom({ inviteCode, onBack }) {
 
   async function handleShare() {
     if (navigator.share) {
-      await navigator.share({
-        title: 'Tile Rummy',
-        text: 'Join my game!',
-        url: link,
-      });
+      // Only the link: some apps glue any extra text onto the end of it.
+      await navigator.share({ title: 'Tile Rummy', url: link });
     } else {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -166,7 +193,7 @@ export function FriendsRoom({ inviteCode, onBack }) {
           <li key={i} className={i === room.mySeat ? 'mine' : ''}>
             <span className="seat-name">
               {seat.kind === 'human'
-                ? `${seat.name}${seat.isHost ? ' (host)' : ''}${i === room.mySeat ? ' — you' : ''}`
+                ? `${seat.name}${seat.isHost ? ' (host)' : ''}${i === room.mySeat ? ' — you' : ''}${seat.away ? ' (away…)' : ''}`
                 : SEAT_LABELS[seat.kind]}
             </span>
             {/* Only the host gets buttons, and never on their own seat. */}
