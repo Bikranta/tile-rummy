@@ -5,10 +5,11 @@
 //   chooseBoard      — the bot the game uses; we improve this one step by step,
 //                      and measure each change with `npm run bench`.
 //                      Step 2: it uses jokers to complete pairs.
+//                      Step 3: it searches for the best combination of sets.
 
 import { COLORS } from './tiles.ts';
 import { MIN_SET_SIZE, MAX_NUMBER, isValidSet } from './sets.js';
-import { meetsInitialMeld } from './points.js';
+import { meetsInitialMeld, setPoints } from './points.js';
 import { playTurn, drawTile } from './game.js';
 
 // All the groups in a rack: for each number, one tile per color, if 3 or more.
@@ -138,10 +139,111 @@ export function pickSetsWithJokers(rack) {
   return sets;
 }
 
-// The bot the game uses: like the first bot, but it uses its jokers.
-export function chooseBoard(game) {
+// Step 2's bot: natural sets picked greedily, plus jokers on leftover pairs.
+export function jokerChooseBoard(game) {
   const rack = game.players[game.currentPlayer].rack;
   return boardFromSets(game, pickSetsWithJokers(rack));
+}
+
+// ---------------------------------------------------------------------------
+// Step 3: instead of grabbing the first sets it finds, search for the BEST
+// combination — the one that plays the most tiles (then the most points).
+
+// EVERY set this rack could make, overlapping or not: runs of every length
+// (7-8-9-10 also gives 7-8-9 and 8-9-10), groups of 3 and 4, and pairs a
+// joker completes. The search below decides which ones to actually use.
+export function allCandidateSets(rack) {
+  const realTiles = rack.filter((tile) => !tile.joker);
+  const jokers = rack.filter((tile) => tile.joker);
+  const candidates = [];
+
+  // Runs, and every shorter run inside them.
+  for (const run of findRuns(realTiles)) {
+    for (let start = 0; start < run.length; start++) {
+      for (let end = start + MIN_SET_SIZE; end <= run.length; end++) {
+        candidates.push(run.slice(start, end));
+      }
+    }
+  }
+
+  // Groups: the whole group, and (for a group of 4) each group of 3 inside it.
+  for (const group of findGroups(realTiles)) {
+    candidates.push(group);
+    if (group.length === 4) {
+      for (let skip = 0; skip < 4; skip++) {
+        candidates.push(group.filter((_, i) => i !== skip));
+      }
+    }
+  }
+
+  // Pairs that a joker completes — once with each joker.
+  for (let i = 0; i < realTiles.length; i++) {
+    for (let j = i + 1; j < realTiles.length; j++) {
+      if (jokerCompletes(realTiles[i], realTiles[j])) {
+        for (const joker of jokers) {
+          candidates.push([realTiles[i], realTiles[j], joker]);
+        }
+      }
+    }
+  }
+  return candidates;
+}
+
+// How good is a combination of sets? More tiles played is better; when two
+// combinations play the same number of tiles, more points is better.
+function isBetter(a, b) {
+  const tilesA = a.flat().length;
+  const tilesB = b.flat().length;
+  if (tilesA !== tilesB) return tilesA > tilesB;
+  return pointsOf(a) > pointsOf(b);
+}
+
+function pointsOf(sets) {
+  return sets.reduce((sum, set) => sum + setPoints(set), 0);
+}
+
+// The search never takes more steps than this, so even a huge rack can't
+// freeze the game. (If it runs out, it keeps the best it found so far.)
+const SEARCH_BUDGET = 20_000;
+
+// The best combination of sets from this rack (no tile used twice).
+export function bestSets(rack) {
+  const candidates = allCandidateSets(rack);
+  const tiles = rack;
+  let steps = 0;
+
+  // The best sets using only tiles[index…], skipping any tile already `used`.
+  // It calls ITSELF on a smaller problem (index + 1): that's recursion.
+  function search(index, used) {
+    steps++;
+    while (index < tiles.length && used.has(tiles[index].id)) index++;
+    if (index === tiles.length || steps > SEARCH_BUDGET) {
+      return []; // the BASE CASE: no tiles left to decide about
+    }
+    const tile = tiles[index];
+
+    // Option A: this tile stays in the rack.
+    let best = search(index + 1, used);
+
+    // Option B: it goes into one of the sets that contain it.
+    for (const set of candidates) {
+      if (!set.includes(tile) || set.some((t) => used.has(t.id))) continue;
+      const nowUsed = new Set([...used, ...set.map((t) => t.id)]);
+      const option = [set, ...search(index + 1, nowUsed)];
+      if (isBetter(option, best)) {
+        best = option;
+      }
+    }
+    return best;
+  }
+
+  return search(0, new Set());
+}
+
+// The bot the game uses: plays the best combination it can find.
+export function chooseBoard(game) {
+  const rack = game.players[game.currentPlayer].rack;
+  return boardFromSets(game, bestSets(rack));
 }
 
 // One whole bot turn: play if it can, otherwise draw. Always returns the next game.

@@ -7,6 +7,8 @@ import {
   playBotTurn,
   jokerCompletes,
   pickSetsWithJokers,
+  allCandidateSets,
+  bestSets,
 } from './bot.js';
 import { tile, joker } from './testHelpers.js';
 import { isValidSet } from './sets.js';
@@ -140,5 +142,56 @@ describe('jokers', () => {
     for (const set of pickSetsWithJokers(rack)) {
       expect(isValidSet(set)).toBe(true);
     }
+  });
+});
+
+describe('bestSets (searching for the best combination)', () => {
+  const r6 = tile('red', 6, 40);
+  const r8 = tile('red', 8, 41);
+  const r9 = tile('red', 9, 42);
+  const b9 = tile('blue', 9, 43);
+  const k9 = tile('black', 9, 44);
+  const o9 = tile('orange', 9, 45);
+  const b6 = tile('blue', 6, 46);
+  const k6 = tile('black', 6, 47);
+
+  test('finds sub-runs and sub-groups as candidates', () => {
+    const candidates = allCandidateSets([r7, r8, r9, b9, k9, o9]);
+    expect(candidates).toContainEqual([r7, r8, r9]);
+    expect(candidates).toContainEqual([r9, b9, k9, o9]); // the group of 4
+    expect(candidates).toContainEqual([b9, k9, o9]); // ...and a group of 3 inside it
+  });
+
+  test('finds two sets when the tiles allow it', () => {
+    // red 6 is wanted by BOTH the 6s group and the run 6-7-8-9. Best:
+    // group 6-6-6 plus run 7-8-9 — 6 tiles.
+    const rack = [r6, b6, k6, r7, r8, r9, b9];
+    expect(bestSets(rack).flat().length).toBe(6);
+  });
+
+  test('plays more tiles than greedy when the greedy choice blocks others', () => {
+    // r6 r7 r8 r9 + b9 k9: greedy takes the whole run 6-7-8-9 (4 tiles), and
+    // the two 9s are stuck. Better: run 6-7-8 AND group 9-9-9 = 6 tiles.
+    const rack = [r6, r7, r8, r9, b9, k9];
+    expect(pickSetsWithJokers(rack).flat().length).toBe(4);
+    expect(bestSets(rack).flat().length).toBe(6);
+  });
+
+  test('never uses a tile twice, and every set is valid', () => {
+    const rack = [r6, b6, k6, r7, r8, r9, b9, k9, o9, joker(104)];
+    const best = bestSets(rack);
+    const ids = best.flat().map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const set of best) expect(isValidSet(set)).toBe(true);
+  });
+
+  test('a huge rack still finishes quickly (the search budget)', () => {
+    const bag = [];
+    for (const color of ['red', 'blue', 'orange', 'black']) {
+      for (let n = 1; n <= 13; n++) bag.push(tile(color, n, bag.length + 100));
+    }
+    const start = Date.now();
+    bestSets(bag); // 52 tiles: far too many to try every combination
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 });
