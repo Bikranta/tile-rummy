@@ -32,14 +32,24 @@ const GRACE_MS = Number(process.env.GRACE_MS ?? 60_000);
 // Settings come from ENVIRONMENT VARIABLES when deployed, with defaults for
 // your computer. (The host will tell us which port to use; locally it's 3001.)
 const PORT = Number(process.env.PORT ?? 3001);
-// Which website is allowed to connect (the Vite dev server, locally).
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
+// Which websites may connect: a comma-separated list, e.g.
+// "https://tile-rummy.vercel.app,http://localhost:5173". Browsers enforce this
+// (CORS): a page from any other site gets refused. Locally: the Vite dev server.
+const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN ?? 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim());
 
 const MAX_NAME_LENGTH = 20;
 
-const httpServer = createServer();
+// Plain web visits (not game connections) get a short answer. Hosts visit
+// this to check the server is alive — without it, the visit would hang.
+// (Socket.IO handles its own /socket.io/ connections before this runs.)
+const httpServer = createServer((request, response) => {
+  response.writeHead(200, { 'Content-Type': 'text/plain' });
+  response.end('Tile Rummy server is running.');
+});
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-  cors: { origin: CLIENT_ORIGIN },
+  cors: { origin: CLIENT_ORIGINS },
 });
 
 // Every open room, by code. Lives in memory (gone if the server restarts).
@@ -253,5 +263,6 @@ io.on('connection', (socket) => {
 });
 
 httpServer.listen(PORT, () => {
-  console.log(`Server listening on http://localhost:${PORT}`);
+  console.log(`Server listening on port ${PORT}`);
+  console.log(`Accepting games from: ${CLIENT_ORIGINS.join(', ')}`);
 });

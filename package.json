@@ -11,7 +11,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "server": "node --watch server/index.ts"
+    "server": "node --watch server/index.ts",
+    "start": "node server/index.ts"
   },
   "keywords": [],
   "author": "Bikranta",
@@ -35,5 +36,8 @@
     "engine.io-client": {
       "ws": "^8.23.2"
     }
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
