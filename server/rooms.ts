@@ -4,6 +4,7 @@
 // disappear if the server restarts — fine for now (saving them is Phase 5).
 
 import { MIN_PLAYERS, MAX_PLAYERS } from '../engine/game.js';
+import type { Match } from './match.ts';
 
 // No 0/O or 1/I/L: they look alike on screen and sound alike read aloud.
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -22,7 +23,13 @@ export type Seat =
 // The choices the host can make for a seat.
 export type SeatChoice = 'invite' | 'ai' | 'off';
 
-export type Room = { code: string; hostId: string; seats: Seat[] };
+// `match` is the game being played in this room, or null before it starts.
+export type Room = {
+  code: string;
+  hostId: string;
+  seats: Seat[];
+  match: Match | null;
+};
 
 export type JoinResult =
   { ok: true; room: Room } | { ok: false; reason: string };
@@ -65,7 +72,7 @@ export function createRoom(
   while (seats.length < MAX_PLAYERS) {
     seats.push({ kind: 'off' });
   }
-  const room: Room = { code: code, hostId: host.id, seats: seats };
+  const room: Room = { code: code, hostId: host.id, seats: seats, match: null };
   rooms.set(code, room);
   return room;
 }
@@ -80,6 +87,9 @@ export function joinRoom(
   const room = rooms.get(code.trim().toUpperCase());
   if (room === undefined) {
     return { ok: false, reason: 'No room with that code.' };
+  }
+  if (room.match !== null && room.match.game.winner === null) {
+    return { ok: false, reason: 'That game has already started.' };
   }
   const open = room.seats.findIndex((seat) => seat.kind === 'invite');
   if (open === -1) {
@@ -131,6 +141,9 @@ export function setSeat(
 ): SeatResult {
   if (byId !== room.hostId) {
     return { ok: false, reason: 'Only the host can change seats.' };
+  }
+  if (room.match !== null && room.match.game.winner === null) {
+    return { ok: false, reason: "Seats can't change during a game." };
   }
   if (
     typeof seat !== 'number' ||

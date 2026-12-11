@@ -20,6 +20,11 @@ import {
   type Room,
   type Seat,
 } from './rooms.ts';
+import { startMatch, applyMove, handOverToBot } from './match.ts';
+import { gameViewFor } from './views.ts';
+import { playBotTurn } from '../engine/bot.js';
+
+const BOT_DELAY_MS = 1000; // how long each bot "thinks", so people can follow along
 
 // Settings come from ENVIRONMENT VARIABLES when deployed, with defaults for
 // your computer. (The host will tell us which port to use; locally it's 3001.)
@@ -36,6 +41,9 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 
 // Every open room, by code. Lives in memory (gone if the server restarts).
 const rooms = new Map<string, Room>();
+
+// The waiting bot turn in each room, so it can be cancelled if needed.
+const botTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // What a phone may know about one seat: a person's name, never their id.
 function seatView(room: Room, seat: Seat): SeatView {
@@ -66,6 +74,34 @@ function sendRoom(room: Room) {
   }
 }
 
+// Send every PERSON playing in this room their own view of the game.
+function sendGame(room: Room) {
+  if (room.match === null) return;
+  const { game, seatOfPlayer } = room.match;
+  seatOfPlayer.forEach((seatIndex, player) => {
+    const seat = room.seats[seatIndex];
+    if (seat.kind === 'human') {
+      io.to(seat.id).emit('game', gameViewFor(game, player));
+    }
+  });
+}
+
+// If it's a bot's turn, let it play after a short pause — then check again,
+// since the next player might be a bot too.
+function scheduleBots(room: Room) {
+  clearTimeout(botTimers.get(room.code)); // never two waiting bot turns at once
+  const match = room.match;
+  if (match === null || match.game.winner !== null) return;
+  if (match.game.players[match.game.currentPlayer].type !== 'ai') return;
+
+  const timer = setTimeout(() => {
+    match.game = playBotTurn(match.game);
+    sendGame(room);
+    scheduleBots(room);
+  }, BOT_DELAY_MS);
+  botTimers.set(room.code, timer);
+}
+
 // NEVER TRUST THE CLIENT: TypeScript types can't stop a tampered phone from
 // sending anything at all, so check what actually arrived.
 function cleanName(name: unknown): string {
@@ -91,15 +127,28 @@ function roomOf(socketId: string): Room | undefined {
 }
 
 // Take this phone out of its room (if any), and tell whoever is still there.
+// In the middle of a game, a bot takes over their seat.
 function leaveCurrentRoom(
   socket: Socket<ClientToServerEvents, ServerToClientEvents>,
 ) {
-  const code = leaveRoom(rooms, socket.id);
-  if (code === null) return;
-  const room = rooms.get(code);
-  if (room !== undefined) {
-    sendRoom(room);
+  const room = roomOf(socket.id);
+  if (room === undefined) return;
+
+  const match = room.match;
+  if (match !== null && match.game.winner === null) {
+    const player = match.seatOfPlayer.indexOf(seatOf(room, socket.id));
+    match.game = handOverToBot(match.game, player);
   }
+
+  leaveRoom(rooms, socket.id);
+  if (!rooms.has(room.code)) {
+    clearTimeout(botTimers.get(room.code)); // the room closed: no more bot turns
+    botTimers.delete(room.code);
+    return;
+  }
+  sendRoom(room);
+  sendGame(room);
+  scheduleBots(room); // it might be the new bot's turn right now
 }
 
 // Runs once for EVERY phone (or browser tab) that connects.
@@ -140,6 +189,35 @@ io.on('connection', (socket) => {
       io.to(result.kicked).emit('kicked'); // tell them before they lose their seat view
     }
     sendRoom(room);
+  });
+
+  socket.on('startGame', () => {
+    const room = roomOf(socket.id);
+    if (room === undefined) return;
+    if (socket.id !== room.hostId || startProblem(room) !== null) return; // never trust the client
+    if (room.match !== null && room.match.game.winner === null) return; // already playing
+    room.match = startMatch(room);
+    console.log(`room ${room.code}: game started`);
+    sendGame(room);
+    scheduleBots(room); // a bot might go first
+  });
+
+  socket.on('move', (move, untrustedReply) => {
+    const reply = safeReply(untrustedReply);
+    const room = roomOf(socket.id);
+    if (room === undefined || room.match === null) {
+      reply({ ok: false, reason: 'There is no game to play.' });
+      return;
+    }
+    const result = applyMove(room.match, seatOf(room, socket.id), move);
+    if (!result.ok) {
+      reply(result); // only YOU hear why your move was refused
+      return;
+    }
+    room.match.game = result.game;
+    sendGame(room); // everyone sees the new table FIRST...
+    reply({ ok: true }); // ...so "ok" arrives after your screen is up to date
+    scheduleBots(room);
   });
 
   socket.on('leaveRoom', () => leaveCurrentRoom(socket));

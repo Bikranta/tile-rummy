@@ -11,6 +11,7 @@ import {
   CODE_LENGTH,
   type Room,
 } from './rooms.ts';
+import type { Match } from './match.ts';
 
 // A fake random() that returns these values in order, then repeats them.
 function fakeRandom(...values: number[]) {
@@ -178,5 +179,28 @@ describe('startProblem', () => {
     const { rooms, room } = newRoom();
     joinRoom(rooms, 'AAAA', sam);
     expect(startProblem(room)).toBe(null);
+  });
+});
+
+describe('joining a game in progress', () => {
+  test('nobody can join once the game has started', () => {
+    const { rooms, room } = newRoom();
+    room.match = { game: { winner: null } as Match['game'], seatOfPlayer: [0] };
+    const result = joinRoom(rooms, 'AAAA', sam);
+    expect(result).toEqual({
+      ok: false,
+      reason: 'That game has already started.',
+    });
+  });
+});
+
+describe('seats during a game', () => {
+  test("the host can't change seats while a game is being played", () => {
+    const { room } = newRoom();
+    room.match = { game: { winner: null } as Match['game'], seatOfPlayer: [0] };
+    expect(setSeat(room, you.id, 2, 'ai')).toEqual({
+      ok: false,
+      reason: "Seats can't change during a game.",
+    });
   });
 });

@@ -45,6 +45,10 @@ export type GameView = {
   players: PlayerView[];
 };
 
+// A move a phone asks for. A play lists tile IDS only: the server looks up
+// the real tiles itself, so a phone can't invent tiles (see match.ts).
+export type Move = { type: 'draw' } | { type: 'play'; board: number[][] };
+
 // The server's answer to "create a room" or "join a room".
 // (The room itself arrives separately, in a `room` message.)
 export type Reply = { ok: true } | { ok: false; reason: string };
@@ -57,6 +61,8 @@ export interface ServerToClientEvents {
   room: (room: RoomView) => void;
   // The host removed you from the room.
   kicked: () => void;
+  // The game changed: here's YOUR view of it.
+  game: (game: GameView) => void;
 }
 
 // Messages PHONES send to the server. The last argument of some is a
@@ -72,4 +78,8 @@ export interface ClientToServerEvents {
   leaveRoom: () => void;
   // Host only: make a seat Invite, AI or Off.
   setSeat: (seat: number, choice: 'invite' | 'ai' | 'off') => void;
+  // Host only: start the game once the room is ready.
+  startGame: () => void;
+  // Draw a tile, or end your turn with a new table.
+  move: (move: Move, reply: (result: Reply) => void) => void;
 }

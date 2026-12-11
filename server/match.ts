@@ -100,3 +100,14 @@ export function applyMove(
   }
   return { ok: false, reason: 'That is not a move.' };
 }
+
+// Someone left in the middle of a game: a bot plays their seat from now on,
+// so the others aren't stuck waiting for a turn that never comes.
+export function handOverToBot(game: Game, player: number): Game {
+  return {
+    ...game,
+    players: game.players.map((p, i) =>
+      i === player ? { ...p, name: `${p.name} (bot)`, type: 'ai' } : p,
+    ),
+  };
+}

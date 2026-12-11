@@ -1,5 +1,11 @@
 import { describe, test, expect } from 'vitest';
-import { startMatch, boardFromIds, applyMove, type Match } from './match.ts';
+import {
+  startMatch,
+  boardFromIds,
+  applyMove,
+  handOverToBot,
+  type Match,
+} from './match.ts';
 import type { Room } from './rooms.ts';
 import type { Game, Tile } from '../engine/types.ts';
 
@@ -51,6 +57,7 @@ describe('startMatch', () => {
         { kind: 'ai' },
         { kind: 'human', id: 'b', name: 'Sam' },
       ],
+      match: null,
     };
     const match = startMatch(room, () => 0);
     expect(match.game.players.map((p) => [p.name, p.type])).toEqual([
@@ -145,5 +152,15 @@ describe('applyMove', () => {
     const match = handBuiltMatch();
     match.game = { ...match.game, winner: 1 };
     expect(applyMove(match, 0, { type: 'draw' }).ok).toBe(false);
+  });
+});
+
+describe('handOverToBot', () => {
+  test('a bot takes over the seat of someone who left', () => {
+    const game = handOverToBot(handBuiltMatch().game, 1);
+    expect(game.players[1].type).toBe('ai');
+    expect(game.players[1].name).toBe('Sam (bot)');
+    expect(game.players[1].rack).toEqual([r9]); // same tiles, new driver
+    expect(game.players[0].type).toBe('human'); // nobody else changes
   });
 });
