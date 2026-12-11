@@ -126,6 +126,13 @@ function setKey(set) {
 //   { ok: true, game }      — a NEW game with the play applied
 //   { ok: false, reason }   — the play breaks a rule; reason explains which
 // The original game is never changed.
+//
+// The comment below is JSDoc: types for TypeScript, written inside a .js file.
+/**
+ * @param {import('./types.ts').Game} game
+ * @param {import('./types.ts').Board} newBoard
+ * @returns {{ ok: true, game: import('./types.ts').Game } | { ok: false, reason: string }}
+ */
 export function playTurn(game, newBoard) {
   const player = game.players[game.currentPlayer];
 
