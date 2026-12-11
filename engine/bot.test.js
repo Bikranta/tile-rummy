@@ -9,6 +9,7 @@ import {
   pickSetsWithJokers,
   allCandidateSets,
   bestSets,
+  borrowableTiles,
 } from './bot.js';
 import { tile, joker } from './testHelpers.js';
 import { isValidSet } from './sets.js';
@@ -193,5 +194,53 @@ describe('bestSets (searching for the best combination)', () => {
     const start = Date.now();
     bestSets(bag); // 52 tiles: far too many to try every combination
     expect(Date.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe('borrowing from the table', () => {
+  const r9 = tile('red', 9, 50);
+  const r10 = tile('red', 10, 51);
+  const r11 = tile('red', 11, 52);
+  const r12 = tile('red', 12, 53);
+  const b9 = tile('blue', 9, 54);
+  const k9 = tile('black', 9, 55);
+  const r5 = tile('red', 5, 56);
+  const b5 = tile('blue', 5, 57);
+  const o5 = tile('orange', 5, 58);
+  const k5 = tile('black', 5, 59);
+
+  test('the ends of a run of 4 can be borrowed, not the middle', () => {
+    const borrowable = borrowableTiles([[r9, r10, r11, r12]]);
+    expect(borrowable.map((b) => b.tile)).toEqual([r9, r12]);
+  });
+
+  test('any tile of a group of 4 can be borrowed', () => {
+    expect(borrowableTiles([[r5, b5, o5, k5]]).length).toBe(4);
+  });
+
+  test('nothing can be borrowed from a set of 3', () => {
+    expect(
+      borrowableTiles([
+        [r9, r10, r11],
+        [r5, b5, o5],
+      ]),
+    ).toEqual([]);
+  });
+
+  test('borrows the red 9 to make a group with its own 9s', () => {
+    const game = botGame({
+      rack: [b9, k9],
+      board: [[r9, r10, r11, r12]],
+      hasMelded: true,
+    });
+    const next = playBotTurn(game);
+    expect(next.players[0].rack).toEqual([]); // played both 9s — and won!
+    expect(next.winner).toBe(0);
+    expect(next.board).toContainEqual([r10, r11, r12]);
+  });
+
+  test('never touches the table before its first meld (rule 5)', () => {
+    const game = botGame({ rack: [b9, k9], board: [[r9, r10, r11, r12]] });
+    expect(chooseBoard(game)).toBe(null); // so it draws
   });
 });

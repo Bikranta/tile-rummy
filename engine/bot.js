@@ -6,6 +6,7 @@
 //                      and measure each change with `npm run bench`.
 //                      Step 2: it uses jokers to complete pairs.
 //                      Step 3: it searches for the best combination of sets.
+//                      Step 4: it borrows tiles from the table.
 
 import { COLORS } from './tiles.ts';
 import { MIN_SET_SIZE, MAX_NUMBER, isValidSet } from './sets.js';
@@ -75,16 +76,18 @@ function pickSets(rack) {
 // Given the sets a bot picked from its rack, the board it ends its turn with
 // (or null to draw). Shared by every bot, so they differ only in how they
 // PICK sets — which keeps the benchmark comparison fair.
-function boardFromSets(game, sets) {
+//   table — the sets already on the table (normally game.board; a bot that
+//           borrowed tiles passes the table WITHOUT those tiles)
+function boardFromSets(game, sets, table = game.board) {
   const player = game.players[game.currentPlayer];
 
   if (!player.hasMelded) {
     // First meld: only new sets from its own rack, worth 30 or more.
-    return meetsInitialMeld(sets) ? [...game.board, ...sets] : null;
+    return meetsInitialMeld(sets) ? [...table, ...sets] : null;
   }
 
   // Already melded: play the new sets, then try each leftover tile on each set.
-  let board = [...game.board, ...sets];
+  let board = [...table, ...sets];
   let changed = sets.length > 0; // did the bot find anything to play?
   const used = new Set(sets.flat().map((tile) => tile.id));
   for (const tile of player.rack.filter((t) => !used.has(t.id))) {
@@ -189,12 +192,13 @@ export function allCandidateSets(rack) {
   return candidates;
 }
 
-// How good is a combination of sets? More tiles played is better; when two
-// combinations play the same number of tiles, more points is better.
-function isBetter(a, b) {
-  const tilesA = a.flat().length;
-  const tilesB = b.flat().length;
-  if (tilesA !== tilesB) return tilesA > tilesB;
+// How good is a combination of sets? More tiles FROM THE RACK played is
+// better (borrowed table tiles don't empty your rack); when two combinations
+// play the same number, more points is better.
+function isBetter(a, b, rackIds) {
+  const fromRack = (sets) =>
+    sets.flat().filter((t) => rackIds.has(t.id)).length;
+  if (fromRack(a) !== fromRack(b)) return fromRack(a) > fromRack(b);
   return pointsOf(a) > pointsOf(b);
 }
 
@@ -207,9 +211,16 @@ function pointsOf(sets) {
 const SEARCH_BUDGET = 20_000;
 
 // The best combination of sets from this rack (no tile used twice).
-export function bestSets(rack) {
-  const candidates = allCandidateSets(rack);
-  const tiles = rack;
+//   borrowable — tiles the player may take from the table (see borrowableTiles),
+//                at most ONE from each set; leave it out to use the rack only
+export function bestSets(rack, borrowable = []) {
+  const rackIds = new Set(rack.map((t) => t.id));
+  const setOf = new Map(borrowable.map((b) => [b.tile.id, b.setIndex]));
+  const tiles = [...rack, ...borrowable.map((b) => b.tile)];
+  // Only sets that use at least one rack tile are worth making.
+  const candidates = allCandidateSets(tiles).filter((set) =>
+    set.some((t) => rackIds.has(t.id)),
+  );
   let steps = 0;
 
   // The best sets using only tiles[index…], skipping any tile already `used`.
@@ -228,9 +239,15 @@ export function bestSets(rack) {
     // Option B: it goes into one of the sets that contain it.
     for (const set of candidates) {
       if (!set.includes(tile) || set.some((t) => used.has(t.id))) continue;
-      const nowUsed = new Set([...used, ...set.map((t) => t.id)]);
+      // Borrow at most one tile from each table set ("set 2", "set 5"…).
+      const tableSets = set
+        .filter((t) => setOf.has(t.id))
+        .map((t) => `set ${setOf.get(t.id)}`);
+      if (new Set(tableSets).size !== tableSets.length) continue;
+      if (tableSets.some((key) => used.has(key))) continue;
+      const nowUsed = new Set([...used, ...set.map((t) => t.id), ...tableSets]);
       const option = [set, ...search(index + 1, nowUsed)];
-      if (isBetter(option, best)) {
+      if (isBetter(option, best, rackIds)) {
         best = option;
       }
     }
@@ -240,10 +257,46 @@ export function bestSets(rack) {
   return search(0, new Set());
 }
 
-// The bot the game uses: plays the best combination it can find.
-export function chooseBoard(game) {
+// Step 3's bot: the best combination from its own rack only.
+export function searchChooseBoard(game) {
   const rack = game.players[game.currentPlayer].rack;
   return boardFromSets(game, bestSets(rack));
+}
+
+// ---------------------------------------------------------------------------
+// Step 4: borrowing tiles from the table.
+
+// Tiles that could be taken off the table without breaking their set: what's
+// LEFT BEHIND must still be a valid set. That one rule covers both ends of
+// a long run and any tile of a 4-tile group — and never a run's middle.
+// Returns [{ tile, setIndex }].
+export function borrowableTiles(board) {
+  const borrowable = [];
+  board.forEach((set, setIndex) => {
+    for (const tile of set) {
+      const rest = set.filter((t) => t !== tile);
+      if (isValidSet(rest)) {
+        borrowable.push({ tile, setIndex });
+      }
+    }
+  });
+  return borrowable;
+}
+
+// The bot the game uses: after its first meld, it may borrow tiles from the
+// table to make new sets with its own tiles.
+export function chooseBoard(game) {
+  const player = game.players[game.currentPlayer];
+  if (!player.hasMelded) {
+    return boardFromSets(game, bestSets(player.rack)); // rule 5: hands off the table
+  }
+  const sets = bestSets(player.rack, borrowableTiles(game.board));
+  // The table, minus the tiles that were borrowed into the new sets.
+  const taken = new Set(sets.flat().map((t) => t.id));
+  const table = game.board
+    .map((set) => set.filter((t) => !taken.has(t.id)))
+    .filter((set) => set.length > 0);
+  return boardFromSets(game, sets, table);
 }
 
 // One whole bot turn: play if it can, otherwise draw. Always returns the next game.
