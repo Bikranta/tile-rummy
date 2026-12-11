@@ -109,8 +109,22 @@ export function joinRoom(
   if (open === -1) {
     return { ok: false, reason: 'No open seats in that room.' };
   }
-  room.seats[open] = { kind: 'human', ...member, connected: true };
+  const name = uniqueName(room, member.name); // no two "Sam"s in one room
+  room.seats[open] = { kind: 'human', ...member, name, connected: true };
   return { ok: true, room: room };
+}
+
+// `name`, or — if someone in the room already has it — "name 2", "name 3"…
+export function uniqueName(room: Room, name: string): string {
+  const taken = new Set(
+    room.seats.map((seat) => (seat.kind === 'human' ? seat.name : null)),
+  );
+  if (!taken.has(name)) return name;
+  let n = 2;
+  while (taken.has(`${name} ${n}`)) {
+    n++;
+  }
+  return `${name} ${n}`;
 }
 
 // Which seat is this member in? (-1 if none.)

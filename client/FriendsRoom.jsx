@@ -137,9 +137,13 @@ export function FriendsRoom({ inviteCode, onBack }) {
             ? `You're invited to room ${inviteCode}`
             : 'Start a room and invite your friends.'}
         </p>
+        <label className="hint" htmlFor="display-name">
+          Your display name — what the others will see
+        </label>
         <input
+          id="display-name"
           className="name-input"
-          placeholder="Your name"
+          placeholder="e.g. Sam"
           maxLength={20}
           value={name}
           onChange={(event) => setName(event.target.value)}

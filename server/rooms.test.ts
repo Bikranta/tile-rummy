@@ -281,3 +281,25 @@ describe('roomViewFor', () => {
     });
   });
 });
+
+describe('display names', () => {
+  test('a friend with a name nobody has keeps it', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    expect(room.seats[1]).toMatchObject({ name: 'Sam' });
+  });
+
+  test('a second "Bikranta" becomes "Bikranta 2"', () => {
+    const { rooms, room } = newRoom(); // you are "Bikranta"
+    joinRoom(rooms, 'AAAA', { id: 'socket-2', name: 'Bikranta', token: 't2' });
+    expect(room.seats[1]).toMatchObject({ name: 'Bikranta 2' });
+  });
+
+  test('and a third becomes "Bikranta 3"', () => {
+    const { rooms, room } = newRoom();
+    setSeat(room, you.id, 2, 'invite');
+    joinRoom(rooms, 'AAAA', { id: 'socket-2', name: 'Bikranta', token: 't2' });
+    joinRoom(rooms, 'AAAA', { id: 'socket-3', name: 'Bikranta', token: 't3' });
+    expect(room.seats[2]).toMatchObject({ name: 'Bikranta 3' });
+  });
+});

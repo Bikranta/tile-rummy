@@ -112,6 +112,7 @@ export function GameScreen({ view, onPlay, onDraw }) {
   return (
     <main>
       <header className="status">
+        <span>{view.players[me].name}</span>
         <span>Pool: {view.poolCount}</span>
         <span>{myTurn ? 'Your turn' : ''}</span>
       </header>
