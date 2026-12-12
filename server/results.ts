@@ -55,3 +55,50 @@ export async function saveGame(
     return gameId;
   });
 }
+
+// The highest score anyone could plausibly get: a little safety margin
+// above the worst blocked game. Anything bigger is a tampered phone.
+const MAX_SCORE = 2000;
+
+// A solo game, as a phone reports it: { won, score, players }.
+// Solo games run on the phone, so the server can't check what happened —
+// only that the report LOOKS possible. That's why solo results count only in
+// that player's own stats, never on the public leaderboard (option B).
+export function isPlausibleSoloReport(
+  report: unknown,
+): report is { won: boolean; score: number; players: number } {
+  if (typeof report !== 'object' || report === null) return false;
+  const { won, score, players } = report as Record<string, unknown>;
+  if (typeof won !== 'boolean') return false;
+  if (
+    typeof score !== 'number' ||
+    !Number.isInteger(score) ||
+    score < -MAX_SCORE ||
+    score > MAX_SCORE
+  )
+    return false;
+  if (players !== 2 && players !== 3 && players !== 4) return false;
+  return true;
+}
+
+// Save a solo game for this profile: just their own row (the bots don't
+// need stats). Returns false if the report isn't believable.
+export async function saveSoloReport(
+  db: Db,
+  profileId: string,
+  name: string,
+  report: unknown,
+): Promise<boolean> {
+  if (!isPlausibleSoloReport(report)) return false;
+  await saveGame(db, 'solo', [
+    {
+      seat: 0,
+      profileId,
+      name,
+      isBot: false,
+      score: report.score,
+      won: report.won,
+    },
+  ]);
+  return true;
+}

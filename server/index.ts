@@ -20,13 +20,16 @@ import {
   startProblem,
   type Room,
 } from './rooms.ts';
-import { startMatch, applyMove, handOverToBot } from './match.ts';
+import { startMatch, applyMove, handOverToBot, type Match } from './match.ts';
+import { resultsOf, saveGame, saveSoloReport } from './results.ts';
 import { gameViewFor } from '../shared/views.ts';
 import { playBotTurn } from '../engine/bot.js';
 import { openDatabase } from './db/open.ts';
 import { createProfile, verifyProfile, renameProfile } from './profiles.ts';
 
-const BOT_DELAY_MS = 1000; // how long each bot "thinks", so people can follow along
+// How long each bot "thinks", so people can follow along. (Tests can speed
+// it up with the BOT_DELAY_MS environment variable.)
+const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 1000);
 // How long a seat waits for someone whose connection dropped. (Tests can
 // shorten it with the GRACE_MS environment variable.)
 const GRACE_MS = Number(process.env.GRACE_MS ?? 60_000);
@@ -64,6 +67,40 @@ const db = await openDatabase();
 // Which profile each connection has signed in as (socket id → profile id).
 // This is how a finished game will know whose stats to update (step 4).
 const profileOf = new Map<string, string>();
+
+// Whose profile sat in each player's seat when a game STARTED — so a phone
+// that drops near the end still gets its result. (A WeakMap: when a match is
+// gone and forgotten, its entry disappears too — no memory left behind.)
+const profilesAtStart = new WeakMap<Match, (string | null)[]>();
+
+// A profile's current display name.
+async function nameOf(profileId: string): Promise<string> {
+  const result = await db.query<{ name: string }>(
+    'SELECT name FROM profiles WHERE id = $1',
+    [profileId],
+  );
+  return result.rows[0]?.name ?? 'Player';
+}
+
+// Games already saved, so a game is never saved twice.
+const savedMatches = new WeakSet<Match>();
+
+// If this room's game just ended, save it (once). Online games are played
+// on the server, so these results are trusted: they count on the leaderboard.
+async function saveIfFinished(room: Room) {
+  const match = room.match;
+  if (match === null || match.game.winner === null) return;
+  if (savedMatches.has(match)) return;
+  savedMatches.add(match);
+  const profiles = profilesAtStart.get(match) ?? [];
+  try {
+    const results = resultsOf(match.game, (player) => profiles[player] ?? null);
+    const gameId = await saveGame(db, 'online', results);
+    console.log(`room ${room.code}: game saved (#${gameId})`);
+  } catch (error) {
+    console.error(`room ${room.code}: could not save the game:`, error);
+  }
+}
 
 // The waiting bot turn in each room, so it can be cancelled if needed.
 const botTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -111,6 +148,7 @@ function scheduleBots(room: Room) {
   const timer = setTimeout(() => {
     if (room.match === null || !botShouldPlay(room)) return; // someone came back
     room.match.game = playBotTurn(room.match.game);
+    void saveIfFinished(room); // `void`: start it, don't wait (it logs its own errors)
     sendGame(room);
     scheduleBots(room);
   }, BOT_DELAY_MS);
@@ -181,6 +219,28 @@ io.on('connection', (socket) => {
     } catch (error) {
       console.error('newProfile failed:', error);
       reply({ ok: false, reason: 'Could not create your profile.' });
+    }
+  });
+
+  // A solo game finished on this phone: save it for this profile's OWN stats.
+  socket.on('reportSolo', async (report, untrustedReply) => {
+    const reply = safeReply(untrustedReply);
+    const profileId = profileOf.get(socket.id);
+    if (profileId === undefined) {
+      reply({ ok: false, reason: 'Not signed in.' });
+      return;
+    }
+    try {
+      const name = await nameOf(profileId);
+      const saved = await saveSoloReport(db, profileId, name, report);
+      reply(
+        saved
+          ? { ok: true }
+          : { ok: false, reason: 'That result is impossible.' },
+      );
+    } catch (error) {
+      console.error('reportSolo failed:', error);
+      reply({ ok: false, reason: 'Could not save your game.' });
     }
   });
 
@@ -266,6 +326,13 @@ io.on('connection', (socket) => {
     if (socket.id !== room.hostId || startProblem(room) !== null) return; // never trust the client
     if (room.match !== null && room.match.game.winner === null) return; // already playing
     room.match = startMatch(room);
+    profilesAtStart.set(
+      room.match,
+      room.match.seatOfPlayer.map((seatIndex) => {
+        const seat = room.seats[seatIndex];
+        return seat.kind === 'human' ? (profileOf.get(seat.id) ?? null) : null;
+      }),
+    );
     console.log(`room ${room.code}: game started`);
     sendGame(room);
     scheduleBots(room); // a bot might go first
@@ -284,6 +351,7 @@ io.on('connection', (socket) => {
       return;
     }
     room.match.game = result.game;
+    void saveIfFinished(room);
     sendGame(room); // everyone sees the new table FIRST...
     reply({ ok: true }); // ...so "ok" arrives after your screen is up to date
     scheduleBots(room);

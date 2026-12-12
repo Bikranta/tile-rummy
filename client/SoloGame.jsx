@@ -4,13 +4,15 @@
 //   players     — one { name, type } per seat, from the lobby
 //   onPlayAgain — go back to the lobby
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createGame, drawTile, playTurn } from '../engine/game.js';
 import { playBotTurn } from '../engine/bot.js';
 import { gameViewFor } from '../shared/views.ts';
 import { GameScreen } from './GameScreen.jsx';
 import { GameOver } from './GameOver.jsx';
 import { ME } from './seats.js';
+import { finalScores } from '../engine/points.js';
+import { socket } from './socket.js';
 
 const BOT_DELAY_MS = 1000; // how long each bot "thinks", so you can follow along
 
@@ -24,6 +26,24 @@ export function SoloGame({ players, onPlayAgain }) {
     }
     const timer = setTimeout(() => setGame(playBotTurn(game)), BOT_DELAY_MS);
     return () => clearTimeout(timer); // clean up if the screen goes away first
+  }, [game]);
+
+  // When the game ends, report it ONCE for your own stats (solo games never
+  // count on the public leaderboard: only this phone saw them happen).
+  // useRef is a box that keeps a value between redraws WITHOUT causing one.
+  const reported = useRef(false);
+  useEffect(() => {
+    if (game.winner === null || reported.current || socket === null) return;
+    reported.current = true;
+    socket.emit(
+      'reportSolo',
+      {
+        won: game.winner === ME,
+        score: finalScores(game)[ME],
+        players: game.players.length,
+      },
+      () => {}, // the answer doesn't matter here: stats are a bonus, not the game
+    );
   }, [game]);
 
   const view = gameViewFor(game, ME);

@@ -2,7 +2,13 @@ import { describe, test, expect } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { migrate } from './db/migrate.ts';
 import { createProfile } from './profiles.ts';
-import { resultsOf, saveGame, type Result } from './results.ts';
+import {
+  resultsOf,
+  saveGame,
+  saveSoloReport,
+  isPlausibleSoloReport,
+  type Result,
+} from './results.ts';
 import type { Game, Tile } from '../engine/types.ts';
 
 async function freshDb() {
@@ -106,5 +112,41 @@ describe('saveGame', () => {
     const players = await db.query('SELECT * FROM game_players');
     expect(games.rows).toEqual([]); // the game row was rolled back too
     expect(players.rows).toEqual([]); // and so was Bot 1's row
+  });
+});
+
+describe('solo reports', () => {
+  test('a believable report is saved as a solo game', async () => {
+    const db = await freshDb();
+    const { id } = await createProfile(db, 'Bikranta');
+    const report = { won: true, score: 41, players: 3 };
+    expect(await saveSoloReport(db, id, 'Bikranta', report)).toBe(true);
+    const rows = await db.query(
+      `SELECT g.mode, p.won, p.score FROM games g
+       JOIN game_players p ON p.game_id = g.id`,
+    );
+    expect(rows.rows).toEqual([{ mode: 'solo', won: true, score: 41 }]);
+  });
+
+  test('impossible or malformed reports are refused (never trust the client)', () => {
+    expect(isPlausibleSoloReport({ won: true, score: 41, players: 3 })).toBe(
+      true,
+    );
+    expect(
+      isPlausibleSoloReport({ won: true, score: 999999, players: 3 }),
+    ).toBe(false);
+    expect(isPlausibleSoloReport({ won: true, score: 4.5, players: 3 })).toBe(
+      false,
+    );
+    expect(isPlausibleSoloReport({ won: true, score: '41', players: 3 })).toBe(
+      false,
+    );
+    expect(isPlausibleSoloReport({ won: 'yes', score: 41, players: 3 })).toBe(
+      false,
+    );
+    expect(isPlausibleSoloReport({ won: true, score: 41, players: 9 })).toBe(
+      false,
+    );
+    expect(isPlausibleSoloReport(null)).toBe(false);
   });
 });

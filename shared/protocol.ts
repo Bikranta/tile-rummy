@@ -90,6 +90,11 @@ export interface ClientToServerEvents {
     name: string,
     reply: (result: Reply) => void,
   ) => void;
+  // A solo game ended on this phone (counts only in your own stats).
+  reportSolo: (
+    report: { won: boolean; score: number; players: number },
+    reply: (result: Reply) => void,
+  ) => void;
   createRoom: (name: string, reply: (result: EnterReply) => void) => void;
   joinRoom: (
     code: string,
