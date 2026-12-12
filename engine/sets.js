@@ -4,7 +4,7 @@
 
 import { COLORS } from './tiles.ts';
 
-export const MIN_SET_SIZE = 3;
+export const MIN_SET_SIZE = 2;
 export const MAX_NUMBER = 13; // highest number on a tile
 
 // Is this array of tiles a valid run?
