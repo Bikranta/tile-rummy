@@ -8,12 +8,18 @@ import { fileURLToPath } from 'node:url';
 
 // What we need from a database. PGlite (local and tests) fits this, and
 // so will the real Postgres connection (step 6).
-export type Db = {
+export type Queryable = {
   query<Row = Record<string, unknown>>(
     sql: string,
     params?: unknown[],
   ): Promise<{ rows: Row[] }>;
   exec(sql: string): Promise<unknown>; // runs several statements at once
+};
+
+export type Db = Queryable & {
+  // Runs `work` as ONE transaction: if it finishes, everything it wrote is
+  // saved together; if it throws, everything it wrote is undone.
+  transaction<T>(work: (tx: Queryable) => Promise<T>): Promise<T>;
 };
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('./migrations/', import.meta.url));
