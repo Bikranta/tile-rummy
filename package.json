@@ -13,7 +13,8 @@
     "typecheck": "tsc",
     "server": "node --watch server/index.ts",
     "start": "node server/index.ts",
-    "bench": "node scripts/bench.ts"
+    "bench": "node scripts/bench.ts",
+    "sql": "node scripts/sql-playground.ts"
   },
   "keywords": [],
   "author": "Bikranta",
@@ -28,6 +29,8 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "socket.io": "^4.8.4",
