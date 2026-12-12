@@ -1,0 +1,36 @@
+# ci.yml — GitHub Actions: on every push (and pull request), a fresh computer
+# in the cloud installs the project and runs every check. A failing check
+# shows a red ✗ next to the commit on GitHub.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest # a fresh Linux machine, every time
+    steps:
+      # 1. Get the code.
+      - uses: actions/checkout@v4
+
+      # 2. Install Node — the same major version the server runs on.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm # reuse downloaded packages between runs (faster)
+
+      # 3. Install EXACTLY the versions in package-lock.json.
+      - run: npm ci
+
+      # 4. The same checks we run by hand, plus a production build.
+      - name: Formatting
+        run: npm run format:check
+      - name: Types
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Build the website
+        run: npm run build
