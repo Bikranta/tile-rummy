@@ -22,6 +22,7 @@ import {
 } from './rooms.ts';
 import { startMatch, applyMove, handOverToBot, type Match } from './match.ts';
 import { resultsOf, saveGame, saveSoloReport } from './results.ts';
+import { myStats, leaderboard } from './stats.ts';
 import { gameViewFor } from '../shared/views.ts';
 import { playBotTurn } from '../engine/bot.js';
 import { openDatabase } from './db/open.ts';
@@ -219,6 +220,26 @@ io.on('connection', (socket) => {
     } catch (error) {
       console.error('newProfile failed:', error);
       reply({ ok: false, reason: 'Could not create your profile.' });
+    }
+  });
+
+  // Your stats, plus the leaderboard.
+  socket.on('stats', async (untrustedReply) => {
+    const reply = safeReply(untrustedReply);
+    const profileId = profileOf.get(socket.id);
+    if (profileId === undefined) {
+      reply({ ok: false, reason: 'Not signed in yet.' });
+      return;
+    }
+    try {
+      reply({
+        ok: true,
+        stats: await myStats(db, profileId),
+        leaders: await leaderboard(db),
+      });
+    } catch (error) {
+      console.error('stats failed:', error);
+      reply({ ok: false, reason: 'Could not load the stats.' });
     }
   });
 

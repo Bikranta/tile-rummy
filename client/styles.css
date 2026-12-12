@@ -383,3 +383,21 @@ button {
   border-left-color: transparent;
   opacity: 0.7;
 }
+
+/* The leaderboard */
+.leaders {
+  text-align: left;
+  padding-left: 1.5em;
+  max-width: 420px;
+  margin: 8px auto;
+  font-weight: 700;
+}
+
+.leaders li {
+  padding: 6px 0;
+}
+
+.leaders li span:last-child {
+  float: right;
+  opacity: 0.85;
+}

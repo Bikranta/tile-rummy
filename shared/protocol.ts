@@ -59,6 +59,25 @@ export type Reply = { ok: true } | { ok: false; reason: string };
 export type EnterReply =
   { ok: true; code: string; token: string } | { ok: false; reason: string };
 
+// Your record, from all your games (online + solo).
+export type Stats = {
+  games: number;
+  wins: number;
+  points: number; // total score: positive is good
+  onlineGames: number;
+};
+
+// One row of the leaderboard (online games only).
+export type Leader = {
+  name: string;
+  games: number;
+  wins: number;
+  points: number;
+};
+
+export type StatsReply =
+  { ok: true; stats: Stats; leaders: Leader[] } | { ok: false; reason: string };
+
 // A phone profile, as the phone keeps it. The secret proves it's yours;
 // the server only ever stores a hash of it.
 export type ProfileKey = { id: string; secret: string };
@@ -90,6 +109,8 @@ export interface ClientToServerEvents {
     name: string,
     reply: (result: Reply) => void,
   ) => void;
+  // Your stats and the leaderboard.
+  stats: (reply: (result: StatsReply) => void) => void;
   // A solo game ended on this phone (counts only in your own stats).
   reportSolo: (
     report: { won: boolean; score: number; players: number },

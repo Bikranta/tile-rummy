@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Lobby } from './Lobby.jsx';
 import { SoloGame } from './SoloGame.jsx';
 import { FriendsRoom } from './FriendsRoom.jsx';
+import { StatsScreen } from './StatsScreen.jsx';
 import { socket } from './socket.js';
 import { loadSession } from './session.js';
 import { inviteCodeFrom } from './invite.js';
@@ -26,6 +27,12 @@ export function App() {
     socket !== null && (INVITE_CODE !== null || loadSession() !== null),
   );
 
+  // Showing the stats screen?
+  const [showStats, setShowStats] = useState(false);
+
+  if (showStats) {
+    return <StatsScreen onBack={() => setShowStats(false)} />;
+  }
   if (withFriends) {
     return (
       <FriendsRoom
@@ -46,6 +53,10 @@ export function App() {
     );
   }
   return (
-    <Lobby onStart={setSoloPlayers} onFriends={() => setWithFriends(true)} />
+    <Lobby
+      onStart={setSoloPlayers}
+      onFriends={() => setWithFriends(true)}
+      onStats={() => setShowStats(true)}
+    />
   );
 }

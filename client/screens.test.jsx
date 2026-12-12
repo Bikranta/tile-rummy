@@ -12,6 +12,7 @@ import { GameOver } from './GameOver.jsx';
 import { SoloGame } from './SoloGame.jsx';
 import { Lobby } from './Lobby.jsx';
 import { ConnectionBanner } from './ConnectionBanner.jsx';
+import { StatsScreen } from './StatsScreen.jsx';
 
 const players = [
   { name: 'You', type: 'human' },
@@ -62,5 +63,12 @@ describe('connection messages', () => {
   test('during a game, a drop says your seat is saved', () => {
     const html = renderToString(<ConnectionBanner playing />);
     expect(html).toContain('reconnecting');
+  });
+});
+
+describe('stats screen', () => {
+  test('draws (while it waits for the server)', () => {
+    const html = renderToString(<StatsScreen onBack={nothing} />);
+    expect(html).toContain('Stats');
   });
 });

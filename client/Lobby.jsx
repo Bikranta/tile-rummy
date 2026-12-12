@@ -1,6 +1,7 @@
 // Lobby.jsx — the start screen: choose how many players. Bots fill the other seats.
 //   onStart(playerSetups) — called with one { name, type } per seat
 //   onFriends()           — called when you choose to play with friends
+//   onStats()             — called when you want to see stats and the leaderboard
 
 import { MIN_PLAYERS, MAX_PLAYERS } from '../engine/game.js';
 import { OnlineStatus } from './OnlineStatus.jsx';
@@ -19,7 +20,7 @@ function seatsFor(count) {
   );
 }
 
-export function Lobby({ onStart, onFriends }) {
+export function Lobby({ onStart, onFriends, onStats }) {
   return (
     <main className="lobby">
       <h1>Tile Rummy</h1>
@@ -36,6 +37,7 @@ export function Lobby({ onStart, onFriends }) {
       {socket !== null && (
         <div className="buttons">
           <button onClick={onFriends}>Play with friends</button>
+          <button onClick={onStats}>Stats</button>
         </div>
       )}
       <OnlineStatus />
