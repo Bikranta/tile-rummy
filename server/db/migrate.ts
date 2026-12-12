@@ -46,16 +46,14 @@ export async function migrate(
     if (alreadyRun.has(file)) continue;
     const sql = await readFile(`${dir}/${file}`, 'utf8');
     // A TRANSACTION: either the whole migration happens, or none of it does.
-    // If any statement fails, ROLLBACK undoes the ones before it.
-    await db.exec('BEGIN');
     try {
-      await db.exec(sql);
-      await db.query('INSERT INTO schema_migrations (name) VALUES ($1)', [
-        file,
-      ]);
-      await db.exec('COMMIT');
+      await db.transaction(async (tx) => {
+        await tx.exec(sql);
+        await tx.query('INSERT INTO schema_migrations (name) VALUES ($1)', [
+          file,
+        ]);
+      });
     } catch (error) {
-      await db.exec('ROLLBACK');
       throw new Error(`Migration ${file} failed: ${(error as Error).message}`);
     }
     ran.push(file);
