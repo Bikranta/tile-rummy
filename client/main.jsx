@@ -4,5 +4,6 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App.jsx';
 import './styles.css';
+import './profile.js'; // signs this phone in to its profile on every connection
 
 createRoot(document.getElementById('root')).render(<App />);

@@ -6,3 +6,6 @@ node_modules/
 
 # Built website — recreate anytime with `npm run build` (Vercel builds its own)
 dist/
+
+# The local database (PGlite saves it here) — your own test data, not code
+.data/

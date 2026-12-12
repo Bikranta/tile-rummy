@@ -59,6 +59,13 @@ export type Reply = { ok: true } | { ok: false; reason: string };
 export type EnterReply =
   { ok: true; code: string; token: string } | { ok: false; reason: string };
 
+// A phone profile, as the phone keeps it. The secret proves it's yours;
+// the server only ever stores a hash of it.
+export type ProfileKey = { id: string; secret: string };
+
+export type NewProfileReply =
+  { ok: true; profile: ProfileKey } | { ok: false; reason: string };
+
 // Messages the SERVER sends to phones.
 export interface ServerToClientEvents {
   // How many phones are connected right now.
@@ -75,6 +82,14 @@ export interface ServerToClientEvents {
 // callback: the server calls it to answer (Socket.IO calls this an
 // "acknowledgement" — a request and its reply, over the same connection).
 export interface ClientToServerEvents {
+  // "I'm new here": make me a profile (the answer carries its secret).
+  newProfile: (name: string, reply: (result: NewProfileReply) => void) => void;
+  // "It's me": sign in to my profile with its secret.
+  signIn: (
+    profile: ProfileKey,
+    name: string,
+    reply: (result: Reply) => void,
+  ) => void;
   createRoom: (name: string, reply: (result: EnterReply) => void) => void;
   joinRoom: (
     code: string,

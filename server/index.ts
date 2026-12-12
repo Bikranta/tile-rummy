@@ -23,6 +23,8 @@ import {
 import { startMatch, applyMove, handOverToBot } from './match.ts';
 import { gameViewFor } from '../shared/views.ts';
 import { playBotTurn } from '../engine/bot.js';
+import { openDatabase } from './db/open.ts';
+import { createProfile, verifyProfile, renameProfile } from './profiles.ts';
 
 const BOT_DELAY_MS = 1000; // how long each bot "thinks", so people can follow along
 // How long a seat waits for someone whose connection dropped. (Tests can
@@ -54,6 +56,14 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 
 // Every open room, by code. Lives in memory (gone if the server restarts).
 const rooms = new Map<string, Room>();
+
+// The database — opened (and brought up to date) before any phone connects.
+// `await` at the top level of a file: the server waits here until it's ready.
+const db = await openDatabase();
+
+// Which profile each connection has signed in as (socket id → profile id).
+// This is how a finished game will know whose stats to update (step 4).
+const profileOf = new Map<string, string>();
 
 // The waiting bot turn in each room, so it can be cancelled if needed.
 const botTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -159,6 +169,39 @@ function leaveForGood(memberId: string) {
 io.on('connection', (socket) => {
   io.emit('online', io.sockets.sockets.size);
 
+  // "I'm new here": make a profile. The secret goes back to this phone ONCE.
+  // DATABASE CALLS CAN FAIL — and an uncaught error in an async handler can
+  // crash the whole server for everyone. So: try, and catch.
+  socket.on('newProfile', async (name, untrustedReply) => {
+    const reply = safeReply(untrustedReply);
+    try {
+      const profile = await createProfile(db, cleanName(name));
+      profileOf.set(socket.id, profile.id);
+      reply({ ok: true, profile });
+    } catch (error) {
+      console.error('newProfile failed:', error);
+      reply({ ok: false, reason: 'Could not create your profile.' });
+    }
+  });
+
+  // "It's me": check the secret, then remember who this connection is.
+  socket.on('signIn', async (profile, name, untrustedReply) => {
+    const reply = safeReply(untrustedReply);
+    try {
+      const id = profile?.id; // `?.` — profile might be missing entirely
+      if (!(await verifyProfile(db, id, profile?.secret))) {
+        reply({ ok: false, reason: 'Unknown profile.' });
+        return;
+      }
+      profileOf.set(socket.id, id);
+      await renameProfile(db, id, cleanName(name)); // keep the latest display name
+      reply({ ok: true });
+    } catch (error) {
+      console.error('signIn failed:', error);
+      reply({ ok: false, reason: 'Could not sign you in.' });
+    }
+  });
+
   socket.on('createRoom', (name, untrustedReply) => {
     const reply = safeReply(untrustedReply);
     leaveForGood(socket.id); // you can only be in one room at a time
@@ -253,6 +296,7 @@ io.on('connection', (socket) => {
   // for a while. If they come back, `rejoin` gives the seat a NEW id — so
   // when this timer fires, leaveForGood(old id) finds nobody, and does nothing.
   socket.on('disconnect', () => {
+    profileOf.delete(socket.id);
     io.emit('online', io.sockets.sockets.size);
     const room = markAway(rooms, socket.id);
     if (room === null) return;

@@ -10,9 +10,7 @@ import { GameOver } from './GameOver.jsx';
 import { loadSession, saveSession, clearSession } from './session.js';
 import { ConnectionBanner } from './ConnectionBanner.jsx';
 import { useConnection } from './useConnection.js';
-
-// Remember your name on this phone, so you only type it once.
-const NAME_KEY = 'tile-rummy-name';
+import { NAME_KEY, signIn } from './profile.js';
 
 // How each kind of seat is described to the players.
 const SEAT_LABELS = {
@@ -115,7 +113,8 @@ export function FriendsRoom({ inviteCode, onBack }) {
   }
 
   function handleEnter() {
-    localStorage.setItem(NAME_KEY, name);
+    localStorage.setItem(NAME_KEY, name); // remembered, so you only type it once
+    signIn(); // ...and your profile picks up the new name
     if (inviteCode === null) {
       socket.emit('createRoom', name, handleReply);
     } else {
