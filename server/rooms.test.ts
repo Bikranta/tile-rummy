@@ -10,11 +10,13 @@ import {
   markAway,
   rejoin,
   roomViewFor,
+  markAllAway,
   CODE_ALPHABET,
   CODE_LENGTH,
   type Room,
 } from './rooms.ts';
 import type { Match } from './match.ts';
+import { hashSecret } from './profiles.ts';
 
 // A fake random() that returns these values in order, then repeats them.
 function fakeRandom(...values: number[]) {
@@ -56,6 +58,20 @@ describe('uniqueCode', () => {
   });
 });
 
+// The seat a member gets: their token is kept only as a hash.
+function humanSeatFor(
+  member: { id: string; name: string; token: string },
+  connected = true,
+) {
+  return {
+    kind: 'human',
+    id: member.id,
+    name: member.name,
+    tokenHash: hashSecret(member.token),
+    connected,
+  };
+}
+
 // A fresh room hosted by you, plus the Map it's stored in.
 function newRoom() {
   const rooms = new Map<string, Room>();
@@ -69,7 +85,7 @@ describe('rooms and seats', () => {
     expect(room.code).toBe('AAAA');
     expect(room.hostId).toBe(you.id);
     expect(room.seats).toEqual([
-      { kind: 'human', ...you, connected: true },
+      humanSeatFor(you),
       { kind: 'invite' },
       { kind: 'off' },
       { kind: 'off' },
@@ -80,7 +96,7 @@ describe('rooms and seats', () => {
   test('a friend takes the first invited seat, with the code typed in any case', () => {
     const { rooms, room } = newRoom();
     expect(joinRoom(rooms, ' aaaa ', sam).ok).toBe(true);
-    expect(room.seats[1]).toEqual({ kind: 'human', ...sam, connected: true });
+    expect(room.seats[1]).toEqual(humanSeatFor(sam));
   });
 
   test('joining a code that does not exist explains why', () => {
@@ -217,7 +233,7 @@ describe('coming back after a dropped connection', () => {
     const { rooms, room } = newRoom();
     joinRoom(rooms, 'AAAA', sam);
     expect(markAway(rooms, sam.id)).toBe(room);
-    expect(room.seats[1]).toEqual({ kind: 'human', ...sam, connected: false });
+    expect(room.seats[1]).toEqual(humanSeatFor(sam, false));
   });
 
   test('the right token gets your seat back, on your NEW connection', () => {
@@ -225,12 +241,7 @@ describe('coming back after a dropped connection', () => {
     joinRoom(rooms, 'AAAA', sam);
     markAway(rooms, sam.id);
     expect(rejoin(rooms, 'AAAA', 'secret-sam', 'socket-new')).toBe(room);
-    expect(room.seats[1]).toEqual({
-      kind: 'human',
-      ...sam,
-      id: 'socket-new',
-      connected: true,
-    });
+    expect(room.seats[1]).toEqual({ ...humanSeatFor(sam), id: 'socket-new' });
   });
 
   test('the host is still the host after coming back', () => {
@@ -246,7 +257,7 @@ describe('coming back after a dropped connection', () => {
     expect(rejoin(rooms, 'AAAA', 'guess', 'socket-evil')).toBe(null);
     expect(rejoin(rooms, 'AAAA', undefined, 'socket-evil')).toBe(null);
     expect(rejoin(rooms, 'ZZZZ', 'secret-sam', 'socket-evil')).toBe(null);
-    expect(room.seats[1]).toEqual({ kind: 'human', ...sam, connected: true });
+    expect(room.seats[1]).toEqual(humanSeatFor(sam));
   });
 
   test("once you're back, the old connection's leave timer does nothing", () => {
@@ -264,7 +275,14 @@ describe('roomViewFor', () => {
     const { rooms, room } = newRoom();
     joinRoom(rooms, 'AAAA', sam);
     const sent = JSON.stringify(roomViewFor(room, sam.id));
-    for (const secret of [you.id, you.token, sam.id, sam.token]) {
+    for (const secret of [
+      you.id,
+      you.token,
+      hashSecret(you.token),
+      sam.id,
+      sam.token,
+      hashSecret(sam.token),
+    ]) {
       expect(sent).not.toContain(secret);
     }
   });
@@ -301,5 +319,24 @@ describe('display names', () => {
     joinRoom(rooms, 'AAAA', { id: 'socket-2', name: 'Bikranta', token: 't2' });
     joinRoom(rooms, 'AAAA', { id: 'socket-3', name: 'Bikranta', token: 't3' });
     expect(room.seats[2]).toMatchObject({ name: 'Bikranta 3' });
+  });
+});
+
+describe('after a server restart', () => {
+  test('everyone in a restored room is away until they rejoin', () => {
+    const { rooms, room } = newRoom();
+    joinRoom(rooms, 'AAAA', sam);
+    markAllAway(room);
+    expect(room.seats[0]).toEqual(humanSeatFor(you, false));
+    expect(room.seats[1]).toEqual(humanSeatFor(sam, false));
+  });
+
+  test('the token still works — the seat only kept its hash', () => {
+    const { rooms, room } = newRoom();
+    markAllAway(room);
+    expect(rejoin(rooms, 'AAAA', 'secret-you', 'socket-after-restart')).toBe(
+      room,
+    );
+    expect(JSON.stringify(room)).not.toContain('secret-you'); // never stored as is
   });
 });

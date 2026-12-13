@@ -22,6 +22,7 @@ describe('migrate', () => {
       'game_players',
       'games',
       'profiles',
+      'rooms',
       'schema_migrations',
     ]);
   });

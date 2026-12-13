@@ -13,6 +13,7 @@ import {
   joinRoom,
   leaveRoom,
   markAway,
+  markAllAway,
   rejoin,
   roomViewFor,
   setSeat,
@@ -27,6 +28,7 @@ import { gameViewFor } from '../shared/views.ts';
 import { playBotTurn } from '../engine/bot.js';
 import { openDatabase } from './db/open.ts';
 import { createProfile, verifyProfile, renameProfile } from './profiles.ts';
+import { saveRoom, deleteRoom, loadRooms } from './roomStore.ts';
 
 // How long each bot "thinks", so people can follow along. (Tests can speed
 // it up with the BOT_DELAY_MS environment variable.)
@@ -106,9 +108,44 @@ async function saveIfFinished(room: Room) {
 // The waiting bot turn in each room, so it can be cancelled if needed.
 const botTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+// ---------------------------------------------------------------------------
+// Keeping rooms in the database, so a restart doesn't lose games in progress.
+//
+// Each room's writes wait in a QUEUE (a chain of promises): otherwise two
+// quick saves of the same room could finish in the wrong order, and an older
+// state would overwrite a newer one. Each write saves the room as it is
+// WHEN IT RUNS — so the last write is always the latest state.
+const roomWrites = new Map<string, Promise<void>>();
+
+function persist(room: Room) {
+  const previous = roomWrites.get(room.code) ?? Promise.resolve();
+  const next = previous.then(async () => {
+    try {
+      if (rooms.get(room.code) !== room) {
+        await deleteRoom(db, room.code); // the room has closed
+        return;
+      }
+      const match = room.match;
+      await saveRoom(db, {
+        room,
+        profilesAtStart: match ? (profilesAtStart.get(match) ?? null) : null,
+        resultSaved: match ? savedMatches.has(match) : false,
+      });
+    } catch (error) {
+      console.error(`room ${room.code}: could not save the room:`, error);
+    }
+  });
+  roomWrites.set(room.code, next);
+  // Tidy up once the queue is empty, so this Map doesn't grow forever.
+  void next.then(() => {
+    if (roomWrites.get(room.code) === next) roomWrites.delete(room.code);
+  });
+}
+
 // Send every person in the room their own up-to-date view.
 // (io.to(id) reaches one connection: each socket is reachable by its own id.)
 function sendRoom(room: Room) {
+  persist(room); // every change to a room goes through here — save it too
   for (const seat of room.seats) {
     if (seat.kind === 'human') {
       io.to(seat.id).emit('room', roomViewFor(room, seat.id));
@@ -119,6 +156,8 @@ function sendRoom(room: Room) {
 // Send every PERSON playing in this room their own view of the game.
 function sendGame(room: Room) {
   if (room.match === null) return;
+  persist(room); // ...and every change to a game
+
   const { game, seatOfPlayer } = room.match;
   seatOfPlayer.forEach((seatIndex, player) => {
     const seat = room.seats[seatIndex];
@@ -197,6 +236,7 @@ function leaveForGood(memberId: string) {
   if (!rooms.has(room.code)) {
     clearTimeout(botTimers.get(room.code)); // the room closed: no more bot turns
     botTimers.delete(room.code);
+    persist(room); // ...and remove it from the database
     return;
   }
   sendRoom(room);
@@ -394,6 +434,38 @@ io.on('connection', (socket) => {
     setTimeout(() => leaveForGood(socket.id), GRACE_MS);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Bring back the rooms that were open before this server started.
+// Nobody is connected yet: everyone is "away" until their phone reconnects
+// and shows its seat token (phones do that automatically). Anyone who doesn't
+// come back within the grace period leaves for good, as after a lost signal.
+
+// After a restart, wait a little before bots cover for missing players, so
+// people have time to reconnect and play their own turn.
+const RESTART_PAUSE_MS = Number(process.env.RESTART_PAUSE_MS ?? 15_000);
+
+const restored = await loadRooms(db);
+for (const saved of restored) {
+  const room = saved.room;
+  markAllAway(room);
+  rooms.set(room.code, room);
+  if (room.match !== null) {
+    if (saved.profilesAtStart)
+      profilesAtStart.set(room.match, saved.profilesAtStart);
+    if (saved.resultSaved) savedMatches.add(room.match);
+  }
+  for (const seat of room.seats) {
+    if (seat.kind === 'human') {
+      const oldId = seat.id; // a dead connection id until they rejoin
+      setTimeout(() => leaveForGood(oldId), GRACE_MS);
+    }
+  }
+  setTimeout(() => scheduleBots(room), RESTART_PAUSE_MS);
+}
+if (restored.length > 0) {
+  console.log(`restored ${restored.length} room(s) from the database`);
+}
 
 httpServer.listen(PORT, () => {
   console.log(`Server listening on port ${PORT}`);

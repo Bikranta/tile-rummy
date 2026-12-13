@@ -6,6 +6,7 @@
 import { MIN_PLAYERS, MAX_PLAYERS } from '../engine/game.js';
 import type { Match } from './match.ts';
 import type { RoomView, SeatView } from '../shared/protocol.ts';
+import { hashSecret } from './profiles.ts';
 
 // No 0/O or 1/I/L: they look alike on screen and sound alike read aloud.
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -19,12 +20,14 @@ export const CODE_LENGTH = 4;
 export type Member = { id: string; name: string; token: string };
 
 // What a seat can be. Only a 'human' seat has someone in it.
+// A seat keeps only a HASH of its token: rooms are saved to the database
+// (so games survive restarts), and secrets stored long-term get hashed.
 export type Seat =
   | {
       kind: 'human';
       id: string;
       name: string;
-      token: string;
+      tokenHash: string;
       connected: boolean;
     }
   | { kind: 'invite' } // waiting for a friend to join
@@ -71,6 +74,18 @@ export function uniqueCode(
   return code;
 }
 
+// A seat for a person who just arrived. Their token is hashed right away;
+// the token itself goes back to their phone and is never kept here.
+function humanSeat(member: Member): Seat {
+  return {
+    kind: 'human',
+    id: member.id,
+    name: member.name,
+    tokenHash: hashSecret(member.token),
+    connected: true,
+  };
+}
+
 // Make a new room. The host sits in seat 0, seat 1 waits for a friend,
 // and the rest start switched off.
 export function createRoom(
@@ -79,10 +94,7 @@ export function createRoom(
   random: () => number = Math.random,
 ): Room {
   const code = uniqueCode((c) => rooms.has(c), random);
-  const seats: Seat[] = [
-    { kind: 'human', ...host, connected: true },
-    { kind: 'invite' },
-  ];
+  const seats: Seat[] = [humanSeat(host), { kind: 'invite' }];
   while (seats.length < MAX_PLAYERS) {
     seats.push({ kind: 'off' });
   }
@@ -110,7 +122,7 @@ export function joinRoom(
     return { ok: false, reason: 'No open seats in that room.' };
   }
   const name = uniqueName(room, member.name); // no two "Sam"s in one room
-  room.seats[open] = { kind: 'human', ...member, name, connected: true };
+  room.seats[open] = humanSeat({ ...member, name });
   return { ok: true, room: room };
 }
 
@@ -223,6 +235,14 @@ export function markAway(
   return null;
 }
 
+// After a server restart, nobody is connected yet: every person's seat waits
+// for them (they come back with `rejoin`, just like after a lost signal).
+export function markAllAway(room: Room) {
+  for (const seat of room.seats) {
+    if (seat.kind === 'human') seat.connected = false;
+  }
+}
+
 // Someone came back with a NEW connection and their secret token. If the
 // token matches a seat in that room, the seat is theirs again: it now
 // belongs to the new connection. Returns the room, or null if no match.
@@ -237,7 +257,7 @@ export function rejoin(
   if (room === undefined) return null;
 
   for (const seat of room.seats) {
-    if (seat.kind === 'human' && seat.token === token) {
+    if (seat.kind === 'human' && seat.tokenHash === hashSecret(token)) {
       if (room.hostId === seat.id) {
         room.hostId = newId; // the host is still the host
       }
