@@ -1,6 +1,8 @@
-// bench.ts — races the current bot (chooseBoard) against the first bot
-// (basicChooseBoard) over many 2-player games, and reports who wins.
-// Run it with: npm run bench          (or: npm run bench -- 5000  for more games)
+// bench.ts — races the current bot (chooseBoard) against an earlier bot over
+// many 2-player games, and reports who wins.
+// Run it with: npm run bench                 (1000 games vs the step-4 bot)
+//              npm run bench -- 5000         (more games)
+//              npm run bench -- 1000 basic   (vs the very first bot)
 //
 // Fairness:
 //   - Each deal is played TWICE, the new bot sitting in seat 0 and then seat 1,
@@ -9,7 +11,12 @@
 //     So if the result changes, the BOT changed — not the luck.
 
 import { createGame } from '../engine/game.js';
-import { playBotTurn, chooseBoard, basicChooseBoard } from '../engine/bot.js';
+import {
+  playBotTurn,
+  chooseBoard,
+  basicChooseBoard,
+  borrowChooseBoard,
+} from '../engine/bot.js';
 import { finalScores } from '../engine/points.js';
 
 // A tiny seeded random number generator ("mulberry32"): give it the same
@@ -24,6 +31,11 @@ function seededRandom(seed: number): () => number {
 }
 
 const GAMES = Number(process.argv[2] ?? 1000);
+const BASELINES = { basic: basicChooseBoard, borrow: borrowChooseBoard };
+const baselineName = (process.argv[3] ?? 'borrow') as keyof typeof BASELINES;
+const baseline = BASELINES[baselineName];
+if (baseline === undefined)
+  throw new Error(`Unknown baseline: ${baselineName}`);
 const MAX_TURNS = 2000; // safety net: no game should ever be this long
 
 let newWins = 0;
@@ -36,9 +48,7 @@ for (let g = 0; g < GAMES; g++) {
   const newSeat = g % 2; // the new bot alternates seats...
   const deal = Math.floor(g / 2); // ...on each deal, which is used twice
   const strategies =
-    newSeat === 0
-      ? [chooseBoard, basicChooseBoard]
-      : [basicChooseBoard, chooseBoard];
+    newSeat === 0 ? [chooseBoard, baseline] : [baseline, chooseBoard];
 
   let game = createGame(
     [
@@ -62,7 +72,7 @@ for (let g = 0; g < GAMES; g++) {
 
 const percent = (n: number) => `${((100 * n) / GAMES).toFixed(1)}%`;
 console.log(
-  `${GAMES} games, new bot vs. first bot (${Date.now() - started} ms)`,
+  `${GAMES} games, new bot vs. the ${baselineName} bot (${Date.now() - started} ms)`,
 );
 console.log(`  new bot won:          ${percent(newWins)}  (${newWins} games)`);
 console.log(

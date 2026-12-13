@@ -10,6 +10,7 @@ import {
   allCandidateSets,
   bestSets,
   borrowableTiles,
+  leftoverSets,
 } from './bot.js';
 import { tile, joker } from './testHelpers.js';
 import { isValidSet } from './sets.js';
@@ -242,5 +243,62 @@ describe('borrowing from the table', () => {
   test('never touches the table before its first meld (rule 5)', () => {
     const game = botGame({ rack: [b9, k9], board: [[r9, r10, r11, r12]] });
     expect(chooseBoard(game)).toBe(null); // so it draws
+  });
+});
+
+describe('step 5: splitting runs, and saving jokers', () => {
+  const run = [3, 4, 5, 6, 7, 8, 9].map((n) => tile('blue', n, 300 + n));
+  const [b3, b4, b5, b6, b7, b8, b9] = run;
+
+  test('taking an end leaves the rest of a run', () => {
+    expect(leftoverSets(run, new Set([b3.id]))).toEqual([
+      [b4, b5, b6, b7, b8, b9],
+    ]);
+  });
+
+  test('taking a middle tile SPLITS a long run into two valid runs', () => {
+    expect(leftoverSets(run, new Set([b6.id]))).toEqual([
+      [b3, b4, b5],
+      [b7, b8, b9],
+    ]);
+  });
+
+  test('leftovers that cannot stay on the table are refused', () => {
+    expect(leftoverSets(run, new Set([b4.id, b8.id]))).toBe(null); // 3 · 5 6 7 · 9
+  });
+
+  test('a melded bot keeps its joker when it can play without it', () => {
+    const r5 = tile('red', 5, 401);
+    const r6 = tile('red', 6, 402);
+    const r7 = tile('red', 7, 403);
+    const j = joker(404);
+    const game = botGame({ rack: [r5, r6, r7, j, r2], hasMelded: true });
+    const board = chooseBoard(game);
+    expect(board).toContainEqual([r5, r6, r7]);
+    expect(board.flat()).not.toContainEqual(j); // the joker stays in the rack
+  });
+
+  test('a melded bot DRAWS rather than spend its joker on an ordinary play', () => {
+    const r5 = tile('red', 5, 401);
+    const r6 = tile('red', 6, 402);
+    const j = joker(404);
+    const game = botGame({ rack: [r5, r6, j, r2, k13], hasMelded: true });
+    expect(chooseBoard(game)).toBe(null); // 5 6 ★ would work, but it waits
+  });
+
+  test('...but uses the joker to GO OUT', () => {
+    const r5 = tile('red', 5, 401);
+    const r6 = tile('red', 6, 402);
+    const j = joker(404);
+    const game = botGame({ rack: [r5, r6, j], hasMelded: true });
+    const next = playBotTurn(game);
+    expect(next.players[0].rack).toEqual([]);
+    expect(next.winner).toBe(0);
+  });
+
+  test('...and uses jokers to make its first meld', () => {
+    const j = joker(404);
+    const game = botGame({ rack: [b11, b12, j, r2] }); // 11 12 ★ = 36
+    expect(chooseBoard(game)).toEqual([[b11, b12, j]]);
   });
 });

@@ -7,6 +7,9 @@
 //                      Step 2: it uses jokers to complete pairs.
 //                      Step 3: it searches for the best combination of sets.
 //                      Step 4: it borrows tiles from the table.
+//                      Step 5: it can also split runs and take several tiles
+//                      per set — and it SAVES its jokers for the first meld or
+//                      for going out (60.6% vs the step-4 bot, 97.5% vs the first).
 
 import { COLORS } from './tiles.ts';
 import { MIN_SET_SIZE, MAX_NUMBER, isValidSet } from './sets.js';
@@ -283,9 +286,9 @@ export function borrowableTiles(board) {
   return borrowable;
 }
 
-// The bot the game uses: after its first meld, it may borrow tiles from the
-// table to make new sets with its own tiles.
-export function chooseBoard(game) {
+// Step 4's bot (frozen — the baseline for step 5): after its first meld, it
+// may borrow one end tile per table set to make new sets with its own tiles.
+export function borrowChooseBoard(game) {
   const player = game.players[game.currentPlayer];
   if (!player.hasMelded) {
     return boardFromSets(game, bestSets(player.rack)); // rule 5: hands off the table
@@ -297,6 +300,143 @@ export function chooseBoard(game) {
     .map((set) => set.filter((t) => !taken.has(t.id)))
     .filter((set) => set.length > 0);
   return boardFromSets(game, sets, table);
+}
+
+// ---------------------------------------------------------------------------
+// Step 5: borrowing as good players do — several tiles from one set, and
+// SPLITTING long runs, as long as what's left on the table is still valid.
+
+// What's left of a table set after some of its tiles are taken: the set(s)
+// to leave behind, or null if the leftovers can't stay on the table.
+//   nothing left          → []           (every tile found a new home)
+//   still a valid set     → [rest]
+//   a run with a gap      → [left, right] (both valid runs: a SPLIT)
+export function leftoverSets(set, takenIds) {
+  const rest = set.filter((t) => !takenIds.has(t.id));
+  if (rest.length === 0) return [];
+  if (isValidSet(rest)) return [rest];
+  if (rest.some((t) => t.joker)) return null; // keep it simple: no split with jokers
+  const sorted = [...rest].sort((a, b) => a.number - b.number);
+  for (let cut = MIN_SET_SIZE; cut <= sorted.length - MIN_SET_SIZE; cut++) {
+    const left = sorted.slice(0, cut);
+    const right = sorted.slice(cut);
+    if (isValidSet(left) && isValidSet(right)) return [left, right];
+  }
+  return null;
+}
+
+// The best combination of new sets from the rack PLUS any table tiles, such
+// that every table set it borrows from leaves valid leftovers behind.
+// Returns { sets, table } (the new sets, and the rearranged old table), or null.
+export function bestRearrangement(rack, board) {
+  const rackIds = new Set(rack.map((t) => t.id));
+  const setOf = new Map();
+  board.forEach((set, i) => set.forEach((t) => setOf.set(t.id, i)));
+  const tiles = [...rack, ...board.flat()];
+  const candidates = allCandidateSets(tiles).filter((set) =>
+    set.some((t) => rackIds.has(t.id)),
+  );
+  // For speed: each tile's candidate sets, looked up instead of searched.
+  const candidatesOf = new Map(tiles.map((t) => [t.id, []]));
+  for (const set of candidates) {
+    for (const t of set) candidatesOf.get(t.id).push(set);
+  }
+
+  // Only RACK tiles are decisions ("play it, and where?"). Table tiles just
+  // come along inside a chosen set — so the search stays as small as the rack.
+  let steps = 0;
+  function search(index, used) {
+    steps++;
+    while (index < rack.length && used.has(rack[index].id)) index++;
+    if (index === rack.length || steps > SEARCH_BUDGET) return [];
+    const tile = rack[index];
+    let best = search(index + 1, used);
+    for (const set of candidatesOf.get(tile.id)) {
+      if (set.some((t) => used.has(t.id))) continue;
+      const nowUsed = new Set([...used, ...set.map((t) => t.id)]);
+      // Every table set this touches must still leave valid leftovers.
+      const touched = new Set(
+        set.filter((t) => setOf.has(t.id)).map((t) => setOf.get(t.id)),
+      );
+      if ([...touched].some((i) => leftoverSets(board[i], nowUsed) === null)) {
+        continue;
+      }
+      const option = [set, ...search(index + 1, nowUsed)];
+      if (isBetter(option, best, rackIds)) best = option;
+    }
+    return best;
+  }
+
+  const sets = search(0, new Set());
+  if (sets.length === 0) return null;
+  const taken = new Set(sets.flat().map((t) => t.id));
+  const table = board.flatMap((set) => leftoverSets(set, taken) ?? [set]);
+  return { sets, table };
+}
+
+// Free rearranging: several tiles per set, splitting runs.
+export function rearrangeChooseBoard(game) {
+  const player = game.players[game.currentPlayer];
+  if (!player.hasMelded) {
+    return boardFromSets(game, bestSets(player.rack)); // rule 5: hands off the table
+  }
+  const plan = bestRearrangement(player.rack, game.board);
+  if (plan === null) return boardFromSets(game, []);
+  return boardFromSets(game, plan.sets, plan.table);
+}
+
+// How many of the current player's own tiles a board would play.
+function rackTilesPlayed(game, board) {
+  if (board === null) return 0;
+  const onBoard = new Set(board.flat().map((t) => t.id));
+  return game.players[game.currentPlayer].rack.filter((t) => onBoard.has(t.id))
+    .length;
+}
+
+// The bot the game uses: it asks BOTH planners — the proven step-4 one and
+// the free rearranger — and takes whichever plays more of its own tiles
+// (the proven one on a tie). The new idea can only ever add to the old one.
+export function combinedChooseBoard(game) {
+  const proven = borrowChooseBoard(game);
+  if (!game.players[game.currentPlayer].hasMelded) return proven;
+  const bolder = rearrangeChooseBoard(game);
+  return rackTilesPlayed(game, bolder) > rackTilesPlayed(game, proven)
+    ? bolder
+    : proven;
+}
+
+// The same game, but the current player's rack without its jokers — used to
+// ask "what could I play if I kept my jokers back?"
+function withoutJokers(game) {
+  return {
+    ...game,
+    players: game.players.map((p, i) =>
+      i === game.currentPlayer
+        ? { ...p, rack: p.rack.filter((t) => !t.joker) }
+        : p,
+    ),
+  };
+}
+
+// Strategy B: keep jokers back — use them only to make the first meld or to
+// go out (and, if `relaxed`, also when the only other choice is drawing).
+function jokerSaver(game, relaxed) {
+  const rack = game.players[game.currentPlayer].rack;
+  const full = combinedChooseBoard(game);
+  if (!rack.some((t) => t.joker)) return full;
+  if (full !== null && rackTilesPlayed(game, full) === rack.length) return full; // going out!
+  const lean = combinedChooseBoard(withoutJokers(game));
+  if (lean !== null && rackTilesPlayed(game, lean) > 0) return lean; // play, keep the jokers
+  if (!game.players[game.currentPlayer].hasMelded) return full; // jokers to make the meld
+  return relaxed ? full : null; // strict: draw rather than spend a joker
+}
+
+export const strictJokerChooseBoard = (game) => jokerSaver(game, false);
+export const relaxedJokerChooseBoard = (game) => jokerSaver(game, true);
+
+// The bot the game uses.
+export function chooseBoard(game) {
+  return strictJokerChooseBoard(game);
 }
 
 // One whole bot turn: play if it can, otherwise draw. Always returns the next game.
